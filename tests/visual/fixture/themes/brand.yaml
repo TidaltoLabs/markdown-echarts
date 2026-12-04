@@ -1,0 +1,14 @@
+kind: preset
+name: brand-theme
+extends: aurora-glass
+meta:
+  label: 品牌主题
+  mode: light
+  aliases: [brand]
+tokens:
+  colors:
+    palette:
+      - solid: "#8e3484"
+        gradientStart: "#e66dd1"
+        gradientEnd: "#8e3484"
+        glow: "rgba(142, 52, 132, 0.3)"

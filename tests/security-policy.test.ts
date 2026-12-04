@@ -146,4 +146,67 @@ describe("normalizeAndValidateEChartsOption", () => {
       /禁止属性/u
     );
   });
+
+  it.each([
+    [null, /option 必须是普通对象/u],
+    [[], /option 必须是普通对象/u],
+    [false, /option 必须是普通对象/u],
+    [Infinity, /option 必须是有限数值/u],
+    [new Date(0), /option 必须是普通对象/u],
+    [{ series: [{ type: "bar", data: [undefined] }] }, /data\.0 只能包含 JSON/u],
+    [{ series: [], graphic: {} }, /option\.graphic 暂不在/u],
+    [{ series: [] }, /series 必须是非空数组/u],
+    [{ series: [null] }, /series\.0 必须是对象/u],
+    [{ series: [[]] }, /series\.0 必须是对象/u],
+    [{ series: [false] }, /series\.0 必须是对象/u],
+    [{ series: [{}] }, /series\.0\.type 暂不支持 undefined/u],
+    [{ series: [{ type: "bar", label: { formatter: "A > B" } }] }, /不含 HTML/u]
+  ] as const)("拒绝不合约的 option %#", (option, message) => {
+    expect(() => normalizeAndValidateEChartsOption(option)).toThrow(message);
+  });
+
+  it.each([
+    [{ maxNodes: 1 }, { series: [{ type: "bar" }] }, /节点数量不能超过 1/u],
+    [{ maxDepth: 0 }, { series: [{ type: "bar" }] }, /嵌套深度不能超过 0/u],
+    [{ maxStringLength: 2 }, { series: [{ type: "bar" }] }, /字符串长度不能超过 2/u],
+    [{ maxArrayLength: 0 }, { series: [{ type: "bar" }] }, /数组长度不能超过 0/u],
+    [{ maxObjectKeys: 0 }, { series: [{ type: "bar" }] }, /属性数量不能超过 0/u],
+    [{ maxSeries: 0 }, { series: [{ type: "bar" }] }, /series 数量不能超过 0/u],
+    [{ maxGraphNodes: 1 }, { series: [{ type: "graph", data: ["A"], nodes: ["B"] }] }, /节点数量不能超过 1/u]
+  ] as const)("执行自定义规模上限 %#", (limits, option, message) => {
+    expect(() => normalizeAndValidateEChartsOption(option, {
+      ...defaultEChartsSecurityLimits,
+      ...limits
+    })).toThrow(message);
+  });
+
+  it("保留空原型对象数据及允许的 toolbox 功能", () => {
+    const option = Object.assign(Object.create(null), {
+      series: [{ type: "bar", data: [1, null, false] }],
+      toolbox: { feature: { restore: { show: false } } }
+    });
+    expect(normalizeAndValidateEChartsOption(option)).toEqual({ ...option });
+  });
+
+  it("只检查工具箱对象里已声明的功能键", () => {
+    const option = {
+      series: [{ type: "bar" }],
+      toolbox: [null, [], false, {}, { feature: null }, { feature: [] }, { feature: false }]
+    };
+    expect(normalizeAndValidateEChartsOption(option)).toEqual(option);
+    expect(() => normalizeAndValidateEChartsOption({
+      ...option,
+      toolbox: [{ feature: { unsupported: {} } }]
+    })).toThrow(/option\.toolbox\.feature\.unsupported 不允许/u);
+  });
+
+  it.each([null, [[]], false, { type: "unsupported" }])(
+    "拒绝无效的数据转换 %#",
+    (transform) => {
+      expect(() => normalizeAndValidateEChartsOption({
+        dataset: { transform },
+        series: [{ type: "bar" }]
+      })).toThrow(/option\.dataset\.transform 只允许内置 filter 或 sort/u);
+    }
+  );
 });

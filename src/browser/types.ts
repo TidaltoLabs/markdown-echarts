@@ -1,6 +1,7 @@
 import type {
   NormalizedEChartsFenceSpec
 } from "../protocol.js";
+import type { CompiledThemeRegistry } from "../theme/compiled-registry.js";
 
 export type EChartsOutputMode =
   | "interactive"
@@ -31,6 +32,7 @@ export interface EChartsEngine {
 
 export interface RenderEChartsBlockOptions {
   engine?: EChartsEngine;
+  themeRegistry?: CompiledThemeRegistry;
   outputMode?: EChartsOutputMode;
   timeoutMs?: number;
   signal?: AbortSignal;

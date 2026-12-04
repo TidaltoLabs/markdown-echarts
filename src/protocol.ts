@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { themeNameSchema } from "./theme/schema.js";
 
 export const ECHARTS_FENCE_VERSION = 1;
 export const DEFAULT_ECHARTS_FENCE_HEIGHT = "80mm";
@@ -26,11 +27,12 @@ export const supportedEChartsSeriesTypes = [
 export type SupportedEChartsSeriesType =
   (typeof supportedEChartsSeriesTypes)[number];
 
-export const echartsFenceThemeSchema = z.enum([
-  "document",
-  "light",
-  "dark"
-]);
+/**
+ * 围栏主题字段：只校验名称语法。
+ * 存在性由解析期校验，具体定义在渲染期解析 ——
+ * definition 节点会被完整序列化进 HTML，不能承载主题定义本身。
+ */
+export const echartsFenceThemeSchema = themeNameSchema;
 
 const positiveLengthPattern =
   /^(?:0*[1-9]\d*(?:\.\d+)?|0*\.\d*[1-9]\d*)(?:mm|cm|in|px)$/u;
@@ -80,7 +82,8 @@ export const echartsFenceErrorCodes = [
   "INVALID_PROTOCOL",
   "INVALID_OPTION",
   "UNSAFE_OPTION",
-  "LIMIT_EXCEEDED"
+  "LIMIT_EXCEEDED",
+  "UNKNOWN_THEME"
 ] as const;
 
 export type EChartsFenceErrorCode =

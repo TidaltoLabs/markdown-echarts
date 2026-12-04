@@ -122,9 +122,42 @@ YAML 锚点、别名或自定义标签。
 | `version` | `1` | `1` | 围栏协议版本 |
 | `height` | CSS 长度 | `80mm` | 支持 `mm`、`cm`、`in`、`px` |
 | `aspectRatio` | 正数 | 无 | 与 `height` 二选一；指定后不补默认高度 |
-| `theme` | `document`、`light`、`dark` | `document` | ECharts 主题 |
+| `theme` | 主题引用 | `document` | 支持语义名、内置名，以及已编译的项目主题名、别名或项目相对路径 |
 | `caption` | 字符串 | 无 | 图表标题说明 |
 | `option` | 对象 | 必填 | 经过安全和语义验证的 ECharts 配置 |
+
+## 内置主题
+
+围栏的 `theme` 字段写名称即可，**不需要宿主配置 `resolveTheme`**。
+
+| 类别 | 名称 | 行为 |
+| --- | --- | --- |
+| 语义名 | `document`（默认）、`light`、`dark` | 保持既有语义：`document` 与 `light` 用 ECharts 默认亮色，`dark` 用 ECharts 核心内置 tokens 版 |
+| 官方主题 | `vintage`、`macarons`、`dark-classic` 等 36 个 | 纯数据对象直通引擎，由 ECharts 按「option 显式值优先」合并 |
+| 自研预设 | `aurora-glass`、`midnight-glass`、`editorial` | 经变换管线注入 option：渐变柱、发光阴影、圆角与安全 tooltip |
+
+- 官方主题名与 ECharts `theme/` 目录的文件名一致；官方 `dark.js` 以 `dark-classic` 提供，避免覆盖 ECharts 核心内置的 `dark`。
+- 未知主题名在**解析期**报 `UNKNOWN_THEME`，错误消息列出可用主题及中文名；该围栏变成局部错误占位，不影响其他图表。
+- 预设的 `motion` Token 与画布底色只进入契约；「哪些输出模式启用动效」由后续里程碑落地，当前所有输出模式仍强制关闭动画。
+
+```ts
+import { listThemes, resolveTheme } from "@tidaltolabs/markdown-echarts";
+
+listThemes(); // [{ name: "document", label: "跟随文档", kind: "semantic" }, ...]
+resolveTheme("aurora-glass"); // { kind: "definition", definition: { ... } }
+```
+
+## 自定义主题
+
+使用内置主题时可以直接渲染。项目新增 JSON 或 YAML 主题后，在项目根目录运行以下命令，并将它加入宿主的构建脚本，在 TypeScript 检查或打包前执行。
+
+```bash
+pnpm exec markdown-echarts compile-themes --themes ./themes --out ./src/generated/chart-themes.mjs
+```
+
+两端各自导入同一个生成模块，把它作为 Markdown 插件的 `parse.themeRegistry` 和浏览器的 `themeRegistry`。这样围栏就可以写 `theme: brand-theme`、显式别名 `theme: brand` 或 `theme: ./themes/brand.yaml`，三者会归一为同一个主题名。
+
+主题文件、构建脚本和两端导入的完整示例见[使用指南](docs/USAGE.md#自定义主题)。
 
 ## 数据来源
 
@@ -391,13 +424,30 @@ ECharts 围栏使用专用 `figure.md-echarts` DOM，不会套用普通代码围
 ## 开发与验证
 
 ```bash
-pnpm install
-pnpm run typecheck
-pnpm run test
-pnpm run build
+pnpm install --frozen-lockfile
+pnpm run verify
 ```
 
-`pnpm run dev` 以监听模式编译 `src`。Node.js 版本以 `.nvmrc` 为准。
+以上命令在独立检出目录运行。`pnpm run verify` 执行类型检查、Vitest 覆盖率门禁和构建。覆盖率门禁以 [[AGENTS]] 为准。`pnpm run dev` 以监听模式编译 `src`。Node.js 版本以 `.nvmrc` 为准。
+
+### 浏览器与截图验证
+
+`pnpm exec playwright install chromium` 安装浏览器。`pnpm run test:visual` 从构建后的公开入口执行真实 ECharts 验证。生成和比较截图时使用与 CI 相同的 Linux x64 镜像。
+
+```bash
+docker run --rm --platform linux/amd64 --ipc=host \
+  -v "$PWD:/work" -v /work/node_modules -w /work \
+  mcr.microsoft.com/playwright:v1.65.0-noble \
+  bash -lc 'npm install --global pnpm@11.5.0 && pnpm install --frozen-lockfile && pnpm run test:visual'
+```
+
+需要更新参考图时，在相同镜像中执行 `pnpm run test:visual --update-snapshots=changed`，在 PR 中同时审阅用例与截图差异。
+
+### CI 与发布基线
+
+分支推送和面向 `main` 的 PR 运行 CI。固定检查名称为 `Coverage` 和 `Visual regression / Chromium`，用于配置分支的必过检查。
+
+`vX.Y.Z` 标签触发 Release。准备发布时，同步修改 `package.json` 版本并将本版条目移入 `CHANGELOG` 的 `## [X.Y.Z] - YYYY-MM-DD` 版本段。工作流校验三个版本值，抽取该段正文，然后打包并在临时消费项目安装验证。验证后的 npm 压缩包与 `release-notes.md` 一同保存在 Actions 产物中。
 
 参考：
 

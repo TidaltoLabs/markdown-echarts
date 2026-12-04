@@ -1,160 +1,49 @@
+import { z } from "zod";
 import {
-  isAlias,
-  isMap,
-  isScalar,
-  isSeq,
-  parseDocument
-} from "yaml";
-import type { Pair, ParsedNode } from "yaml";
-import {
-  DEFAULT_ECHARTS_FENCE_HEIGHT,
   EChartsFenceError,
   echartsFenceSpecSchema,
   type NormalizedEChartsFenceSpec
 } from "./protocol.js";
-import {
-  defaultEChartsSecurityLimits,
-  normalizeAndValidateEChartsOption,
-  type EChartsSecurityLimits
-} from "./security-policy.js";
-import {
-  validateAndApplyEChartsOptionDefaults
-} from "./semantic-validator.js";
+import { normalizeFenceSpecData } from "./normalize-spec.js";
+import { defaultMaxYamlSourceBytes, parseRestrictedYaml } from "./restricted-yaml.js";
+import type { EChartsSecurityLimits } from "./security-policy.js";
+import { isThemeFileReference, type CompiledThemeRegistry } from "./theme/compiled-registry.js";
+import { resolveThemeReference } from "./theme/registry.js";
+import { themeNameSchema } from "./theme/schema.js";
+import { formatZodIssues } from "./zod-issues.js";
 
 export interface ParseEChartsFenceOptions {
   maxSourceBytes?: number;
   securityLimits?: EChartsSecurityLimits;
+  themeRegistry?: CompiledThemeRegistry;
 }
 
-export const defaultMaxEChartsFenceSourceBytes = 512 * 1024;
+export const defaultMaxEChartsFenceSourceBytes = defaultMaxYamlSourceBytes;
 
-function inspectYamlNode(node: ParsedNode | null | undefined): void {
-  if (!node) {
-    return;
-  }
-  if (isAlias(node)) {
-    throw new EChartsFenceError(
-      "YAML_ALIAS_NOT_ALLOWED",
-      "ECharts YAML 不允许使用别名"
-    );
-  }
-  if (node.anchor !== undefined) {
-    throw new EChartsFenceError(
-      "YAML_ANCHOR_NOT_ALLOWED",
-      "ECharts YAML 不允许使用锚点"
-    );
-  }
-  if (node.tag !== undefined) {
-    throw new EChartsFenceError(
-      "YAML_TAG_NOT_ALLOWED",
-      "ECharts YAML 不允许使用显式标签"
-    );
-  }
-  if (isMap(node)) {
-    for (const pair of node.items as Pair<ParsedNode, ParsedNode>[]) {
-      inspectYamlNode(pair.key);
-      inspectYamlNode(pair.value);
-    }
-    return;
-  }
-  if (isSeq(node)) {
-    for (const item of node.items) {
-      inspectYamlNode(item);
-    }
-    return;
-  }
-  if (!isScalar(node)) {
-    throw new EChartsFenceError(
-      "INVALID_YAML",
-      "ECharts YAML 包含无法识别的节点"
-    );
-  }
-}
+const sourceFenceSchema = echartsFenceSpecSchema.extend({
+  theme: themeNameSchema.or(z.string().refine(isThemeFileReference)).default("document")
+});
 
-function formatZodError(error: {
-  issues: { path: PropertyKey[]; message: string }[];
-}) {
-  return error.issues
-    .map((issue) => {
-      const path = issue.path.join(".");
-      return path ? `${path}：${issue.message}` : issue.message;
-    })
-    .join("；");
-}
-
+/**
+ * 将围栏的主题引用归一为规范名，返回可安全序列化到 DOM 的配置。
+ *
+ * @param source 围栏 YAML
+ * @param options 解析限制与宿主的编译期注册表
+ * @returns 已校验、已归一化的围栏数据
+ * @throws EChartsFenceError 围栏、主题引用或图表配置非法时抛出
+ */
 export function parseEChartsFence(
   source: string,
   options: ParseEChartsFenceOptions = {}
 ): NormalizedEChartsFenceSpec {
-  const maxSourceBytes =
-    options.maxSourceBytes ?? defaultMaxEChartsFenceSourceBytes;
-  if (new TextEncoder().encode(source).byteLength > maxSourceBytes) {
-    throw new EChartsFenceError(
-      "SOURCE_TOO_LARGE",
-      `ECharts YAML 不能超过 ${maxSourceBytes} 字节`
-    );
-  }
-
-  const document = parseDocument(source, {
-    schema: "core",
-    strict: true,
-    uniqueKeys: true,
-    prettyErrors: true
-  });
-  if (document.errors.length > 0) {
-    throw new EChartsFenceError(
-      "INVALID_YAML",
-      document.errors.map((error) => error.message).join("；")
-    );
-  }
-
-  inspectYamlNode(document.contents);
-
-  let parsed: unknown;
-  try {
-    parsed = document.toJS({
-      maxAliasCount: 0,
-      mapAsMap: false
-    });
-  } catch (error) {
-    throw new EChartsFenceError(
-      "INVALID_YAML",
-      error instanceof Error ? error.message : "ECharts YAML 解析失败",
-      { cause: error }
-    );
-  }
-
-  const protocolResult = echartsFenceSpecSchema.safeParse(parsed);
-  if (!protocolResult.success) {
-    throw new EChartsFenceError(
-      "INVALID_PROTOCOL",
-      formatZodError(protocolResult.error)
-    );
-  }
-
-  const securityLimits =
-    options.securityLimits ?? defaultEChartsSecurityLimits;
-  const option = validateAndApplyEChartsOptionDefaults(
-    normalizeAndValidateEChartsOption(
-      protocolResult.data.option,
-      securityLimits
-    )
+  const parsed = parseRestrictedYaml(
+    source,
+    options.maxSourceBytes ?? defaultMaxEChartsFenceSourceBytes
   );
-  const normalized: NormalizedEChartsFenceSpec = {
-    version: protocolResult.data.version,
-    theme: protocolResult.data.theme,
-    option
-  };
-  if (protocolResult.data.height !== undefined) {
-    normalized.height = protocolResult.data.height;
-  } else if (protocolResult.data.aspectRatio === undefined) {
-    normalized.height = DEFAULT_ECHARTS_FENCE_HEIGHT;
+  const result = sourceFenceSchema.safeParse(parsed);
+  if (!result.success) {
+    throw new EChartsFenceError("INVALID_PROTOCOL", formatZodIssues(result.error));
   }
-  if (protocolResult.data.aspectRatio !== undefined) {
-    normalized.aspectRatio = protocolResult.data.aspectRatio;
-  }
-  if (protocolResult.data.caption !== undefined) {
-    normalized.caption = protocolResult.data.caption;
-  }
-  return normalized;
+  const theme = resolveThemeReference(result.data.theme, options.themeRegistry);
+  return normalizeFenceSpecData({ ...result.data, theme }, options.securityLimits);
 }

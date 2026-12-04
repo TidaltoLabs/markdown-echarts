@@ -1,6 +1,9 @@
 node_modules/
 dist/
 coverage/
+playwright-report/
+test-results/
+tests/visual/fixture/generated/
 # 外部参考源码快照（调研取证用），不进入仓库
 _refs/
 *.tsbuildinfo

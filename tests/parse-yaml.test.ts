@@ -1,8 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as yaml from "yaml";
 import {
   EChartsFenceError,
   parseEChartsFence
 } from "../src/index.js";
+
+vi.mock("yaml", { spy: true });
+afterEach(() => vi.restoreAllMocks());
 
 const validSource = `
 version: 1
@@ -108,5 +112,45 @@ option:
     - type: !!str line
 `)
     ).toThrow(/不允许使用显式标签/u);
+  });
+
+  it("在 YAML 转换前拒绝独立别名", () => {
+    expect(() => parseEChartsFence("option: *ref\n")).toThrow(/不允许使用别名/u);
+  });
+
+  it("拒绝空围栏并显示根级协议错误", () => {
+    expect(() => parseEChartsFence("\n")).toThrow(
+      expect.objectContaining({ code: "INVALID_PROTOCOL", message: expect.not.stringContaining("：") })
+    );
+  });
+
+  it("按 UTF-8 字节数执行围栏长度限制", () => {
+    expect(() => parseEChartsFence("中", { maxSourceBytes: 2 })).toThrow(/不能超过 2 字节/u);
+  });
+
+  it("拒绝重复键并保留 YAML 解析器的说明", () => {
+    expect(() => parseEChartsFence("height: 80mm\nheight: 90mm\n")).toThrow(
+      expect.objectContaining({
+        code: "INVALID_YAML",
+        message: expect.stringContaining("Map keys must be unique")
+      })
+    );
+  });
+
+  it("拒绝 YAML 解析器返回的未知节点", () => {
+    const parsed = yaml.parseDocument(validSource);
+    Object.defineProperty(parsed, "contents", { value: {} });
+    vi.mocked(yaml.parseDocument).mockReturnValueOnce(parsed);
+    expect(() => parseEChartsFence(validSource)).toThrow(/无法识别的节点/u);
+  });
+
+  it.each([
+    [new Error("转换失败"), "转换失败"],
+    [null, "ECharts YAML 解析失败"]
+  ])("把 YAML 转换异常变成 INVALID_YAML %#", (cause, message) => {
+    vi.spyOn(yaml.Document.prototype, "toJS").mockImplementationOnce(() => { throw cause; });
+    expect(() => parseEChartsFence(validSource)).toThrow(
+      expect.objectContaining({ code: "INVALID_YAML", message, cause })
+    );
   });
 });

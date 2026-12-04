@@ -1,16 +1,19 @@
 import { echartsDomContract } from "../dom-contract.js";
+import { normalizeFenceSpecData } from "../normalize-spec.js";
 import {
-  DEFAULT_ECHARTS_FENCE_HEIGHT,
   EChartsFenceError,
   echartsFenceSpecSchema,
+  type JsonValue,
   type NormalizedEChartsFenceSpec
 } from "../protocol.js";
+import type { JsonObject } from "../theme/json.js";
+import { applyThemePreset } from "../theme/preset.js";
 import {
-  normalizeAndValidateEChartsOption
-} from "../security-policy.js";
-import {
-  validateAndApplyEChartsOptionDefaults
-} from "../semantic-validator.js";
+  resolveTheme,
+  type SemanticThemeName
+} from "../theme/registry.js";
+import { assertSafeNativeTheme } from "../theme/sanitize.js";
+import { deriveThemeStats } from "../theme/stats.js";
 import { defaultEChartsEngine } from "./engine.js";
 import { freezeEChartsSvg } from "./freeze-svg.js";
 import type {
@@ -45,27 +48,7 @@ function normalizeDefinition(value: unknown): NormalizedEChartsFenceSpec {
       "ECharts 占位节点中的协议无效"
     );
   }
-  const normalized: NormalizedEChartsFenceSpec = {
-    version: protocolResult.data.version,
-    theme: protocolResult.data.theme,
-    option: validateAndApplyEChartsOptionDefaults(
-      normalizeAndValidateEChartsOption(
-        protocolResult.data.option
-      )
-    )
-  };
-  if (protocolResult.data.height !== undefined) {
-    normalized.height = protocolResult.data.height;
-  } else if (protocolResult.data.aspectRatio === undefined) {
-    normalized.height = DEFAULT_ECHARTS_FENCE_HEIGHT;
-  }
-  if (protocolResult.data.aspectRatio !== undefined) {
-    normalized.aspectRatio = protocolResult.data.aspectRatio;
-  }
-  if (protocolResult.data.caption !== undefined) {
-    normalized.caption = protocolResult.data.caption;
-  }
-  return normalized;
+  return normalizeFenceSpecData(protocolResult.data);
 }
 
 function readDefinition(element: HTMLElement) {
@@ -87,6 +70,19 @@ function readDefinition(element: HTMLElement) {
   }
 }
 
+/** 解析段：读取配置节点并定位渲染容器 */
+function prepareRender(element: HTMLElement) {
+  const definition = readDefinition(element);
+  const host = element.querySelector<HTMLElement>(
+    `.${echartsDomContract.hostClass}`
+  );
+  if (!host) {
+    throw new Error("缺少 ECharts 渲染容器");
+  }
+  return { definition, host };
+}
+
+/** 尺寸段：按围栏声明设置容器高度或宽高比 */
 function applyChartSize(
   host: HTMLElement,
   definition: NormalizedEChartsFenceSpec
@@ -101,10 +97,115 @@ function applyChartSize(
   host.style.aspectRatio = String(definition.aspectRatio);
 }
 
-function resolveDefaultTheme(
-  theme: NormalizedEChartsFenceSpec["theme"]
-) {
+/** 语义主题名到引擎主题参数的映射：dark 用核心内置主题，其余用引擎默认 */
+function resolveSemanticTheme(theme: SemanticThemeName) {
   return theme === "dark" ? "dark" : undefined;
+}
+
+/**
+ * 主题段：解析围栏主题名，产出引擎主题参数与待渲染 option。
+ * 语义名保持现有语义；native 主题直通引擎；preset 主题经管线变换 option。
+ * 宿主 resolveTheme 回调作为兜底覆盖引擎主题参数。
+ */
+function resolveChartTheme(
+  element: HTMLElement,
+  definition: NormalizedEChartsFenceSpec,
+  options: RenderEChartsBlockOptions
+): {
+  engineTheme: string | object | null | undefined;
+  option: JsonObject;
+} {
+  const hostTheme = options.resolveTheme?.(definition.theme, element);
+  const resolved = resolveTheme(definition.theme, options.themeRegistry);
+
+  if (resolved.kind === "semantic") {
+    return {
+      engineTheme: hostTheme ?? resolveSemanticTheme(resolved.name),
+      option: definition.option
+    };
+  }
+
+  if (resolved.definition.kind === "native") {
+    return {
+      engineTheme:
+        hostTheme ?? assertSafeNativeTheme(resolved.definition.native),
+      option: definition.option
+    };
+  }
+
+  return {
+    engineTheme: hostTheme,
+    option: applyThemePreset(
+      definition.option,
+      resolved.definition,
+      deriveThemeStats(definition.option)
+    )
+  };
+}
+
+/** 关闭全局与系列级动画，保证冻结输出不落在动画中间帧 */
+function withAnimationsDisabled(option: JsonObject): JsonObject {
+  const disabled: JsonObject = {
+    animation: false,
+    animationDelay: 0,
+    animationDelayUpdate: 0,
+    animationDuration: 0,
+    animationDurationUpdate: 0
+  };
+  // 配置归一化已校验非空对象数组，主题变换保留系列的结构。
+  const series = option.series as JsonObject[];
+  return { ...option, ...disabled, series: series.map((item) => ({ ...item, ...disabled })) };
+}
+
+/** 冻结段：校验并克隆 SVG，返回可替换的冻结节点 */
+function freezeChart(
+  host: HTMLElement,
+  outputMode: Exclude<EChartsOutputMode, "interactive">,
+  caption: string
+): Node {
+  const svg = host.querySelector<SVGSVGElement>("svg");
+  if (!svg) {
+    throw new Error("ECharts 未生成 SVG");
+  }
+  return freezeEChartsSvg(host, svg, outputMode, caption);
+}
+
+/** 交互模式收尾：保留实例与尺寸监听，并标记渲染完成 */
+function finishInteractive(
+  element: HTMLElement,
+  host: HTMLElement,
+  instance: EChartsInstanceLike,
+  startedAt: number
+): EChartsBlockRenderOutcome {
+  storeInteractiveChart(element, host, instance);
+  element.removeAttribute(echartsDomContract.pendingAttribute);
+  element.dataset.echartsRendered = "interactive";
+  return {
+    element,
+    outputMode: "interactive",
+    success: true,
+    durationMs: performance.now() - startedAt,
+    instance
+  };
+}
+
+/** 冻结模式收尾：把冻结节点替换进容器并标记渲染完成 */
+function finishFrozen(
+  element: HTMLElement,
+  host: HTMLElement,
+  frozenOutput: Node,
+  outputMode: Exclude<EChartsOutputMode, "interactive">,
+  startedAt: number
+): EChartsBlockRenderOutcome {
+  host.replaceChildren(frozenOutput);
+  element.removeAttribute(echartsDomContract.pendingAttribute);
+  element.dataset.echartsRendered = outputMode;
+  return {
+    element,
+    outputMode,
+    success: true,
+    durationMs: performance.now() - startedAt
+  };
 }
 
 function nextFrame(element: HTMLElement) {
@@ -128,7 +229,7 @@ async function waitForRender(
   let finished = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let abortHandler: (() => void) | undefined;
-  let finishedHandler: (() => void) | undefined;
+  let finishedHandler: () => void;
 
   const completion = new Promise<void>((resolve, reject) => {
     const finish = () => {
@@ -183,9 +284,8 @@ async function waitForRender(
     if (abortHandler) {
       signal?.removeEventListener("abort", abortHandler);
     }
-    if (finishedHandler) {
-      instance.off("finished", finishedHandler);
-    }
+    // Promise 同步执行器在订阅前总会生成处理器，订阅失败也需要尝试清理。
+    instance.off("finished", finishedHandler!);
   }
 }
 
@@ -243,14 +343,7 @@ export async function renderEChartsBlock(
     throwIfAborted(options.signal);
     disposeEChartsBlock(element);
 
-    const definition = readDefinition(element);
-    const host = element.querySelector<HTMLElement>(
-      `.${echartsDomContract.hostClass}`
-    );
-    if (!host) {
-      throw new Error("缺少 ECharts 渲染容器");
-    }
-
+    const { definition, host } = prepareRender(element);
     applyChartSize(host, definition);
     const fonts = element.ownerDocument.fonts;
     if (fonts) {
@@ -259,80 +352,43 @@ export async function renderEChartsBlock(
     throwIfAborted(options.signal);
 
     const engine = options.engine ?? defaultEChartsEngine;
-    const theme =
-      options.resolveTheme?.(definition.theme, element) ??
-      resolveDefaultTheme(definition.theme);
-    instance = engine.init(host, theme, {
+    const { engineTheme, option } = resolveChartTheme(
+      element,
+      definition,
+      options
+    );
+    instance = engine.init(host, engineTheme, {
       renderer: "svg",
       useDirtyRect: false
     });
 
-    const series = Array.isArray(definition.option.series)
-      ? definition.option.series.map((item) =>
-          item && typeof item === "object" && !Array.isArray(item)
-            ? {
-                ...item,
-                animation: false,
-                animationDelay: 0,
-                animationDelayUpdate: 0,
-                animationDuration: 0,
-                animationDurationUpdate: 0
-              }
-            : item
-        )
-      : definition.option.series;
-    const option = {
-      ...definition.option,
-      animation: false,
-      animationDelay: 0,
-      animationDelayUpdate: 0,
-      animationDuration: 0,
-      animationDurationUpdate: 0,
-      series
-    };
     await waitForRender(
       instance,
       host,
       options.timeoutMs ?? 5_000,
       options.signal,
-      () => instance?.setOption(option, { notMerge: true })
+      () => instance?.setOption(withAnimationsDisabled(option), { notMerge: true })
     );
     throwIfAborted(options.signal);
 
     if (outputMode === "interactive") {
-      storeInteractiveChart(element, host, instance);
-      element.removeAttribute(echartsDomContract.pendingAttribute);
-      element.dataset.echartsRendered = "interactive";
-      return {
-        element,
-        outputMode,
-        success: true,
-        durationMs: performance.now() - startedAt,
-        instance
-      };
+      return finishInteractive(element, host, instance, startedAt);
     }
 
-    const svg = host.querySelector<SVGSVGElement>("svg");
-    if (!svg) {
-      throw new Error("ECharts 未生成 SVG");
-    }
-    const frozenOutput = freezeEChartsSvg(
+    const frozenOutput = freezeChart(
       host,
-      svg,
       outputMode,
       definition.caption ?? "ECharts 图表"
     );
     instance.dispose();
     instance = undefined;
-    host.replaceChildren(frozenOutput);
-    element.removeAttribute(echartsDomContract.pendingAttribute);
-    element.dataset.echartsRendered = outputMode;
-    return {
+    return finishFrozen(
       element,
+      host,
+      frozenOutput,
       outputMode,
-      success: true,
-      durationMs: performance.now() - startedAt
-    };
+      startedAt
+    );
   } catch (error) {
     instance?.dispose();
     const normalizedError =
@@ -349,3 +405,6 @@ export async function renderEChartsBlock(
     };
   }
 }
+
+/** 保留 JsonValue 引用，供类型推导使用 */
+export type RenderJsonValue = JsonValue;

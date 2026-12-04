@@ -11,6 +11,8 @@ related:
 
 # D1 · 主题管线采用 Token + Option 变换
 
+> **部分修订**：本决策中「官方主题与自研预设统一到同一套 Token 契约」的表述已被 [[D3-theme-dual-channel]] 修订为双通道 —— 官方主题直通 `init(themeObject)`，自研预设走 Token → Option 变换。Token + Option 变换管线本身仍然有效，status 保持 `accepted`。
+
 ## 一、背景
 
 markdown-echarts 的主题能力目前只有 `theme: document | light | dark` 三值枚举。默认解析仅把 `dark` 映射为 ECharts 内置 `"dark"`，其余返回 `undefined`；唯一扩展点是运行时 `resolveTheme(theme, element)` 回调，宿主必须自己在运行时把三值映射成主题对象或已注册主题名，扩展成本全部压在宿主。

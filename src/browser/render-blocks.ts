@@ -24,16 +24,10 @@ export async function renderEChartsBlocks(
     1,
     Math.min(options.concurrency ?? 2, elements.length || 1)
   );
-  let nextIndex = 0;
+  const queue = elements.entries();
 
   async function worker() {
-    while (nextIndex < elements.length) {
-      const index = nextIndex;
-      nextIndex += 1;
-      const element = elements[index];
-      if (!element) {
-        continue;
-      }
+    for (const [index, element] of queue) {
       const outcome = await renderEChartsBlock(element, options);
       outcomes[index] = outcome;
       if (!outcome.success && outcome.error) {
