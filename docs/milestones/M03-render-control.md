@@ -1,7 +1,7 @@
 ---
 title: M03 · 渲染控制
 type: milestone
-status: active
+status: completed
 milestone: M03
 version_range: 0.4.z
 updated: 2026-12-04
@@ -179,9 +179,9 @@ related:
 [x] 测试四层齐备：单元 / 集成 / E2E / 故障注入
 [x] Playwright 真实浏览器与截图验收通过
 [x] 无新增未记录的技术债
-[x] ROADMAP 已同步，CHANGELOG 变更列于 Unreleased
-[ ] 验收后归档版本 v0.4.0
-[ ] 用户已确认验收
+[x] ROADMAP 与 CHANGELOG 已同步
+[x] 版本已归档为 v0.4.0
+[x] 用户已确认验收
 ```
 
 ## 八、风险与未决
@@ -211,3 +211,9 @@ macOS 的 Node 22.23.5、26.13.1 和 CI 同款 Linux x64 容器的 Node 26.13.1 
 - Linux Chromium 的 11 项 Playwright 测试覆盖既有参考截图、SVG 动效、交互 Canvas、中文长标签布局和宽幅 PNG 解码。逻辑尺寸 2200 × 980 的 PNG 降到 3.5×，实际解码尺寸为 7700 × 3430。
 - MorphDoc 隔离副本以 Vite 7.3.7 生产打包，实际 Node 服务与浏览器连续预览复用 M02 注册表。同一份 Markdown 的 4 幅图表可分别输出静态 SVG 和 3716 × 880 PNG，三种项目主题引用的产物一致。SVG 路径未请求 Canvas 模块，PNG 路径请求一次。宿主接入试验保留在隔离副本。
 - npm 压缩包经独立消费项目安装，并验证 Markdown、浏览器、样式与主题编译 CLI。
+
+### 验收与版本归档
+
+2026-12-04 用户确认 M03 验收。提交 `8ae3343` 的分支推送和 PR 各通过 7 个 GitHub CI 任务，覆盖 Linux、macOS、Windows、类型检查、构建、逐文件覆盖率与 Chromium 截图。[分支推送 CI](https://github.com/TidaltoLabs/markdown-echarts/actions/runs/47310719524) · [PR CI](https://github.com/TidaltoLabs/markdown-echarts/actions/runs/47310766117)
+
+`0.4.0` 统一交付 M01、M02 和 M03 的能力。变更正文见 [[CHANGELOG]] 的 `0.4.0` 版本段。

@@ -15,10 +15,13 @@ updated: 2026-12-04
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
 ### 新增
 
 - M03 宿主可通过 `outputMode: "png-image"` 输出静态 PNG，宽幅模式根据像素预算调整采样倍率。
 - M03 网页可用 `interactiveRenderer: "canvas"` 选择交互 Canvas。宿主可用 `layoutMode` 与 `targetWidth` 调整类目标签换行、倾斜和网格留白。
+- 随本次统一发布交付 M01 的 36 个官方主题、三套预设与主题 Token API，以及 M02 的 JSON/YAML 自定义主题、预设继承、别名和项目路径引用。宿主可使用 `markdown-echarts compile-themes` 生成两端共享的注册表。
 
 ### 变更
 
