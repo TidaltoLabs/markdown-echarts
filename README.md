@@ -4,7 +4,7 @@
 [![license](https://img.shields.io/badge/license-Apache%202.0-green.svg)](LICENSE)
 [![CI](https://github.com/TidaltoLabs/markdown-echarts/actions/workflows/ci.yml/badge.svg)](https://github.com/TidaltoLabs/markdown-echarts/actions/workflows/ci.yml)
 
-为 Markdown 增加安全、可验证、可复用的 ECharts YAML 围栏，并在浏览器中渲染为 SVG。
+为 Markdown 增加安全、可验证、可复用的 ECharts YAML 围栏，并在浏览器中渲染为交互图表、静态 SVG 或 PNG。
 
 [安装](#安装) · [快速开始](#快速开始) · [围栏语法](#基本语法) · [使用指南](docs/USAGE.md) · [安全边界](#安全边界)
 
@@ -15,7 +15,7 @@
 - **安全优先**：YAML 先转换为纯数据对象，默认拒绝函数、外部资源、HTML formatter、原型污染属性与超限配置，适合处理不受信任的 Markdown。
 - **可验证**：协议校验加系列语义校验，错误消息带配置路径；配置错误只变成局部错误占位，不会中断整篇文档。
 - **宿主无关**：不依赖 React、Paged.js 或特定 PDF 引擎。生成的 HTML 可直接用于网页预览，也可以在图表渲染完成后交给 Chromium 输出 PDF。
-- **打印友好**：浏览器运行时强制关闭全局与系列动画，静态 SVG 不会停在动画中间帧。
+- **打印友好**：静态 SVG 和 PNG 输出关闭全局与系列动画，并等本次绘制完成后冻结。
 - **类型完整**：TypeScript 类型与多入口导出（Markdown 侧、浏览器侧、样式）。
 
 ## 安装
@@ -138,7 +138,7 @@ YAML 锚点、别名或自定义标签。
 
 - 官方主题名与 ECharts `theme/` 目录的文件名一致；官方 `dark.js` 以 `dark-classic` 提供，避免覆盖 ECharts 核心内置的 `dark`。
 - 未知主题名在**解析期**报 `UNKNOWN_THEME`，错误消息列出可用主题及中文名；该围栏变成局部错误占位，不影响其他图表。
-- 预设的 `motion` Token 与画布底色只进入契约；「哪些输出模式启用动效」由后续里程碑落地，当前所有输出模式仍强制关闭动画。
+- 交互模式可按预设 `motion` Token 播放动效，静态 SVG 优先使用预设的导出底色。
 
 ```ts
 import { listThemes, resolveTheme } from "@tidaltolabs/markdown-echarts";
@@ -372,17 +372,18 @@ const outcomes = await renderEChartsBlocks(document, {
 });
 ```
 
-输出模式：
-
-- `interactive`：保留 ECharts 实例和响应式尺寸监听；
-- `inline-svg`：冻结为内联 SVG，适合打印和 PDF；
-- `svg-image`：冻结为 SVG Data URL 图片。
+| 宿主的 `outputMode` | 图表产物 |
+| --- | --- |
+| `inline-svg`（默认） | 静态内联 SVG，适合打印和 PDF |
+| `svg-image` | 静态 SVG 图片，保留矢量 |
+| `png-image` | 静态 PNG 图片，可用 `layoutMode: "expanded"` 生成宽幅位图 |
+| `interactive` | 默认交互 SVG，可用 `interactiveRenderer: "canvas"` 选择交互 Canvas |
 
 PDF 输出前应等待所有图表、字体和图片完成，再开始分页或调用
 Chromium `page.pdf()`。
 
-浏览器引擎会强制关闭全局及各系列动画，Markdown 中的动画参数不会改变
-静态 SVG、快速预览、精确预览或 PDF，避免输出停留在动画中间帧。
+静态模式关闭全局和各系列的动画，等引擎完成本次绘制后冻结。
+交互 SVG 和 Canvas 都可依主题配置动效。由宿主传入 `layoutMode` 与 `targetWidth` 启用尺寸自适应。完整接入示例见[使用指南](docs/USAGE.md#浏览器渲染)。
 ECharts 围栏使用专用 `figure.md-echarts` DOM，不会套用普通代码围栏的
 `pre.md-fences` 样式。
 

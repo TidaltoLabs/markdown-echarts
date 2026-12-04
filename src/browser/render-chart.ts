@@ -6,16 +6,21 @@ import {
   type JsonValue,
   type NormalizedEChartsFenceSpec
 } from "../protocol.js";
-import type { JsonObject } from "../theme/json.js";
-import { applyThemePreset } from "../theme/preset.js";
 import {
   resolveTheme,
   type SemanticThemeName
 } from "../theme/registry.js";
 import { assertSafeNativeTheme } from "../theme/sanitize.js";
+import type { ThemeDefinition, ThemeStats } from "../theme/schema.js";
 import { deriveThemeStats } from "../theme/stats.js";
 import { defaultEChartsEngine } from "./engine.js";
+import {
+  computeExpandedChartDimensions,
+  freezeEChartsPng,
+  planPngSampling
+} from "./freeze-png.js";
 import { freezeEChartsSvg } from "./freeze-svg.js";
+import { prepareChartRenderOptions } from "./render-options.js";
 import type {
   EChartsBlockRenderOutcome,
   EChartsInstanceLike,
@@ -103,9 +108,12 @@ function resolveSemanticTheme(theme: SemanticThemeName) {
 }
 
 /**
- * 主题段：解析围栏主题名，产出引擎主题参数与待渲染 option。
- * 语义名保持现有语义；native 主题直通引擎；preset 主题经管线变换 option。
- * 宿主 resolveTheme 回调作为兜底覆盖引擎主题参数。
+ * 分别取得引擎主题参数与用来生成渲染选项的主题契约。
+ * @param element 当前图表节点，供宿主主题解析回调使用
+ * @param definition 经过校验的围栏配置
+ * @param options 带主题注册表和宿主解析回调的渲染选项
+ * @returns 引擎主题参数及具体的主题定义
+ * @throws EChartsFenceError 主题未知或原生主题非法时抛出
  */
 function resolveChartTheme(
   element: HTMLElement,
@@ -113,15 +121,14 @@ function resolveChartTheme(
   options: RenderEChartsBlockOptions
 ): {
   engineTheme: string | object | null | undefined;
-  option: JsonObject;
+  theme?: ThemeDefinition;
 } {
   const hostTheme = options.resolveTheme?.(definition.theme, element);
   const resolved = resolveTheme(definition.theme, options.themeRegistry);
 
   if (resolved.kind === "semantic") {
     return {
-      engineTheme: hostTheme ?? resolveSemanticTheme(resolved.name),
-      option: definition.option
+      engineTheme: hostTheme ?? resolveSemanticTheme(resolved.name)
     };
   }
 
@@ -129,38 +136,17 @@ function resolveChartTheme(
     return {
       engineTheme:
         hostTheme ?? assertSafeNativeTheme(resolved.definition.native),
-      option: definition.option
+      theme: resolved.definition
     };
   }
 
-  return {
-    engineTheme: hostTheme,
-    option: applyThemePreset(
-      definition.option,
-      resolved.definition,
-      deriveThemeStats(definition.option)
-    )
-  };
-}
-
-/** 关闭全局与系列级动画，保证冻结输出不落在动画中间帧 */
-function withAnimationsDisabled(option: JsonObject): JsonObject {
-  const disabled: JsonObject = {
-    animation: false,
-    animationDelay: 0,
-    animationDelayUpdate: 0,
-    animationDuration: 0,
-    animationDurationUpdate: 0
-  };
-  // 配置归一化已校验非空对象数组，主题变换保留系列的结构。
-  const series = option.series as JsonObject[];
-  return { ...option, ...disabled, series: series.map((item) => ({ ...item, ...disabled })) };
+  return { engineTheme: hostTheme, theme: resolved.definition };
 }
 
 /** 冻结段：校验并克隆 SVG，返回可替换的冻结节点 */
 function freezeChart(
   host: HTMLElement,
-  outputMode: Exclude<EChartsOutputMode, "interactive">,
+  outputMode: "inline-svg" | "svg-image",
   caption: string
 ): Node {
   const svg = host.querySelector<SVGSVGElement>("svg");
@@ -168,6 +154,65 @@ function freezeChart(
     throw new Error("ECharts 未生成 SVG");
   }
   return freezeEChartsSvg(host, svg, outputMode, caption);
+}
+
+type ChartSession = {
+  instance: EChartsInstanceLike;
+  preview: "svg" | "canvas";
+} | {
+  instance: EChartsInstanceLike;
+  outputMode: Exclude<EChartsOutputMode, "interactive">;
+  desiredWidth?: number;
+  freeze: (caption: string) => Node | Promise<Node>;
+};
+
+/**
+ * 创建宿主所选的渲染器，并把静态冻结能力绑定到本次实例。
+ * @param host 图表显示容器
+ * @param engineTheme 引擎主题参数
+ * @param outputMode 静态或交互输出模式
+ * @param options 宿主渲染选项
+ * @param stats 图表统计，供宽幅导出计算尺寸
+ * @returns 当前渲染实例及交互或冻结策略
+ * @throws Error 画布尺寸超限、加载渲染器失败或中止时抛出
+ */
+async function createChartSession(
+  host: HTMLElement,
+  engineTheme: string | object | null | undefined,
+  outputMode: EChartsOutputMode,
+  options: RenderEChartsBlockOptions,
+  stats: ThemeStats
+): Promise<ChartSession> {
+  if (outputMode === "png-image" || (outputMode === "interactive" && options.interactiveRenderer === "canvas")) {
+    const engine = options.canvasEngine ?? (await import("./canvas-engine.js")).defaultEChartsCanvasEngine;
+    throwIfAborted(options.signal);
+    if (outputMode === "interactive") {
+      return { instance: engine.init(host, engineTheme, {}), preview: "canvas" };
+    }
+    const logicalSize = options.layoutMode === "expanded"
+      ? computeExpandedChartDimensions(stats, host.clientHeight)
+      : { width: host.clientWidth, height: host.clientHeight };
+    const sampling = planPngSampling({ ...logicalSize, width: options.targetWidth ?? logicalSize.width });
+    const canvas = host.ownerDocument.createElement("canvas");
+    const instance = engine.init(canvas, engineTheme, {
+      width: sampling.width,
+      height: sampling.height,
+      devicePixelRatio: 1
+    });
+    return {
+      instance,
+      outputMode,
+      desiredWidth: sampling.width,
+      freeze: (caption) => freezeEChartsPng(host, instance, sampling, caption, options.timeoutMs ?? 5_000, options.signal)
+    };
+  }
+
+  const engine = options.engine ?? defaultEChartsEngine;
+  const instance = engine.init(host, engineTheme, { renderer: "svg", useDirtyRect: false });
+  if (outputMode === "interactive") {
+    return { instance, preview: "svg" };
+  }
+  return { instance, outputMode, freeze: (caption) => freezeChart(host, outputMode, caption) };
 }
 
 /** 交互模式收尾：保留实例与尺寸监听，并标记渲染完成 */
@@ -219,9 +264,20 @@ function nextFrame(element: HTMLElement) {
   });
 }
 
+/**
+ * 等待引擎完成本次绘制。交互渲染可在绘图节点就绪后提前交付实例。
+ * @param instance 当前引擎实例
+ * @param interactiveHost 可在动画播完前交付的交互容器
+ * @param surface SVG 或 Canvas 的绘图节点标签，静态输出等待终态事件
+ * @param timeoutMs 绘制超时
+ * @param signal 宿主中止信号
+ * @param setOption 发起本次绘制的回调
+ * @throws Error 绘制失败、超时或中止时抛出
+ */
 async function waitForRender(
   instance: EChartsInstanceLike,
   host: HTMLElement,
+  surface: "svg" | "canvas" | undefined,
   timeoutMs: number,
   signal: AbortSignal | undefined,
   setOption: () => void
@@ -267,12 +323,16 @@ async function waitForRender(
   });
 
   try {
+    if (!surface) {
+      await completion;
+      return;
+    }
     await Promise.race([
       completion,
       (async () => {
         await nextFrame(host);
         await nextFrame(host);
-        if (!host.querySelector("svg")) {
+        if (!host.querySelector(surface)) {
           await completion;
         }
       })()
@@ -289,6 +349,12 @@ async function waitForRender(
   }
 }
 
+/**
+ * 保存交互实例并监听有效的尺寸变化。
+ * @param element 标识实例所属关系的图表节点
+ * @param host 由浏览器布局的图表容器
+ * @param instance 需要随容器调整的 ECharts 实例
+ */
 function storeInteractiveChart(
   element: HTMLElement,
   host: HTMLElement,
@@ -298,7 +364,17 @@ function storeInteractiveChart(
   const ResizeObserverConstructor =
     element.ownerDocument.defaultView?.ResizeObserver;
   if (ResizeObserverConstructor) {
-    observer = new ResizeObserverConstructor(() => instance.resize());
+    let width = host.clientWidth;
+    let height = host.clientHeight;
+    observer = new ResizeObserverConstructor(() => {
+      // 首次通知通常只是报告初始化尺寸，重复 resize 会中断入场动画。
+      if (host.clientWidth === width && host.clientHeight === height) {
+        return;
+      }
+      width = host.clientWidth;
+      height = host.clientHeight;
+      instance.resize();
+    });
     observer.observe(host);
   }
   const active: ActiveChart = { instance };
@@ -330,6 +406,12 @@ export function disposeEChartsBlock(element: HTMLElement) {
   activeCharts.delete(element);
 }
 
+/**
+ * 通过围栏占位节点生成静态 SVG 或保留交互实例。
+ * @param element 含围栏配置的图表节点
+ * @param options 宿主指定的模式、主题、引擎、超时和中止信号
+ * @returns 渲染结果，失败时包含错误并显示局部占位
+ */
 export async function renderEChartsBlock(
   element: HTMLElement,
   options: RenderEChartsBlockOptions = {}
@@ -342,6 +424,10 @@ export async function renderEChartsBlock(
   try {
     throwIfAborted(options.signal);
     disposeEChartsBlock(element);
+    if (options.targetWidth !== undefined &&
+      (!Number.isFinite(options.targetWidth) || options.targetWidth <= 0)) {
+      throw new Error("ECharts 目标宽度必须是有限正数");
+    }
 
     const { definition, host } = prepareRender(element);
     applyChartSize(host, definition);
@@ -351,42 +437,42 @@ export async function renderEChartsBlock(
     }
     throwIfAborted(options.signal);
 
-    const engine = options.engine ?? defaultEChartsEngine;
-    const { engineTheme, option } = resolveChartTheme(
-      element,
-      definition,
-      options
-    );
-    instance = engine.init(host, engineTheme, {
-      renderer: "svg",
-      useDirtyRect: false
-    });
+    const { engineTheme, theme } = resolveChartTheme(element, definition, options);
+    const stats = deriveThemeStats(definition.option);
+    const session = await createChartSession(host, engineTheme, outputMode, options, stats);
+    const chart = session.instance;
+    instance = chart;
+    throwIfAborted(options.signal);
+    const interactive = "preview" in session;
+    const width = options.targetWidth ?? (interactive ? undefined : session.desiredWidth);
+    const layout = options.layoutMode && width !== undefined
+      ? { mode: options.layoutMode, width }
+      : undefined;
+    const option = prepareChartRenderOptions(definition.option, theme, outputMode, stats, layout);
 
     await waitForRender(
-      instance,
+      chart,
       host,
+      interactive ? session.preview : undefined,
       options.timeoutMs ?? 5_000,
       options.signal,
-      () => instance?.setOption(withAnimationsDisabled(option), { notMerge: true })
+      () => chart.setOption(option, { notMerge: true })
     );
     throwIfAborted(options.signal);
 
-    if (outputMode === "interactive") {
-      return finishInteractive(element, host, instance, startedAt);
+    if (interactive) {
+      return finishInteractive(element, host, chart, startedAt);
     }
 
-    const frozenOutput = freezeChart(
-      host,
-      outputMode,
-      definition.caption ?? "ECharts 图表"
-    );
-    instance.dispose();
+    const frozenOutput = await session.freeze(definition.caption ?? "ECharts 图表");
+    throwIfAborted(options.signal);
     instance = undefined;
+    chart.dispose();
     return finishFrozen(
       element,
       host,
       frozenOutput,
-      outputMode,
+      session.outputMode,
       startedAt
     );
   } catch (error) {

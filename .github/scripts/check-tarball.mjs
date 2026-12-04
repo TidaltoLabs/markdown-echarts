@@ -42,8 +42,16 @@ try {
       const fence = "theme: brand\\noption:\\n  series: [{type: bar, data: [1]}]\\n";
       assert.equal(parseEChartsFence(fence, { themeRegistry: registry }).theme, "brand-theme");
       assert.match(readFileSync("./generated/chart-themes.d.mts", "utf8"), /CompiledThemeRegistry/u);
+      const browserEntry = new URL(import.meta.resolve("@tidaltolabs/markdown-echarts/browser"));
+      const browserTypes = new URL("./browser/types.d.ts", browserEntry);
+      assert.match(readFileSync(browserTypes, "utf8"), /"png-image"/u);
+      assert.match(readFileSync(browserTypes, "utf8"), /interactiveRenderer/u);
+      const canvasEntry = new URL("./browser/canvas-engine.js", browserEntry);
+      const { defaultEChartsCanvasEngine } = await import(canvasEntry.href);
+      assert.equal(typeof defaultEChartsCanvasEngine.init, "function");
       const styles = new URL(import.meta.resolve("@tidaltolabs/markdown-echarts/styles.css"));
       assert.match(readFileSync(styles, "utf8"), /\\.md-echarts-host/u);
+      assert.match(readFileSync(styles, "utf8"), /\\.md-echarts-png-image/u);
     `
   });
   console.log("已从 npm 压缩包验证 Markdown、浏览器、样式、构建 API 与 CLI");

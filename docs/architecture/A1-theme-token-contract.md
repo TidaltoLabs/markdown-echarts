@@ -1,7 +1,7 @@
 ---
 title: A1 · Theme Token 契约
 type: architecture
-status: draft-v1.3
+status: draft-v1.4
 updated: 2026-12-04
 related:
   - "[[ROADMAP]]"
@@ -15,6 +15,8 @@ related:
   - "[[M01-builtin-themes]]"
   - "[[M02-custom-themes]]"
   - "[[M03-render-control]]"
+  - "[[D9-render-mode-policy]]"
+  - "[[D10-static-render-outputs]]"
 ---
 
 # A1 · Theme Token 契约
@@ -26,6 +28,8 @@ related:
 > **v1.2 校准**：吸收《Agent ECharts 主题体系与渲染管线规格》，补齐 `motion` / `layout` 纯样式 / `meta` 三组契约字段、五个 Stage 的具体规则、`stats` 预分析与渲染上下文类型；布局分层定案见 [[D5-layout-layering]]。变更记录见 §八。
 >
 > **v1.3 校准**记录 M02 已实现的主题文件、构建产物与两端消费接口，见 §十。
+>
+> **v1.4 校准**记录 M03 确认的浏览器输出与动效边界，见 §十一。
 
 ## 一、设计约束
 
@@ -63,7 +67,7 @@ related:
 | C23 | `document` / `light` / `dark` 保持既有语义。内置定义的 `meta.aliases` 不参与注册，项目别名见 C31。 | 工程 | 用户决策 2026-12-04 |
 | C24 | 合并优先级不变量：引擎默认兜底 < 主题静态 Token < 管线增强 < 显式 rawOption < 安全强制覆写 | 工程 | 用户提供的预设规格 + C16 |
 | C25 | 布局分层：契约只承载不依赖容器像素尺寸的纯样式；`layoutMode` / `targetWidth` 由宿主以渲染选项传入，不进 YAML 契约 | 工程 | [[D5-layout-layering]] |
-| C26 | 动效与画布底色按**输出模式**生效：`interactive` 可按 `motion` Token 启用动效并保持透明画布；`inline-svg` / `svg-image` 强制关闭动效并填 `exportBg` | 工程 | 用户规格 + [[M03-render-control]] |
+| C26 | 交互 SVG 和 Canvas 可按 `motion` Token 启用动效。静态 SVG 和 PNG 强制关闭动效，并在用户未显式声明底色时使用主题 `exportBg`。 | 工程 | 用户规格 + [[M03-render-control]] |
 | C27 | `stats` 预分析是从 option 派生的纯函数，不依赖容器；M01 交付接口，契约层与布局层共用 | 工程 | 用户规格 + [[D5-layout-layering]] |
 
 ## 二、模块图
@@ -248,7 +252,7 @@ export const themeSeriesStyleSchema = z
 /** 动效令牌：M01 入契约，生效规则按输出模式由 M03 落地（C26） */
 export const themeMotionSchema = z
   .object({
-    /** 卡片态是否开启动画；冻结输出由 M03 强制关闭 */
+    /** 交互动效的主题默认开关，字段名沿用初版契约 */
     enabledInCard: z.boolean().default(true),
     /** 首次入场动画时长（毫秒） */
     duration: z.number().int().min(0).max(5000),
@@ -630,3 +634,11 @@ M01 将主题名查找限制在内置注册表。M02 增加项目级主题文件
 - 项目源定义在合并前执行纯数据校验，拒绝 `formatter`、`extraCssText` 与 HTML tooltip。C21 的附加 CSS 由内置预设管理，项目预设继承时剥离该字段。
 
 Node ESM、TypeScript NodeNext、Vite 7 和 Vite 8 导入验证见 [[M02-custom-themes]] §3.6。正式构建、独立包安装、MorphDoc 和 Chromium 的验证见 §九。
+
+## 十一、M03 渲染模式校准（v1.4）
+
+| # | 约束 | 类型 | 来源 |
+| --- | --- | --- | --- |
+| C34 | 宿主通过 `outputMode` 选择交互或静态产物，默认 `inline-svg`。`interactiveRenderer` 只用于交互模式，默认 SVG。SVG 与 Canvas 共享主题、动效和宿主布局策略。 | 工程 | [[D9-render-mode-policy]]、[[D10-static-render-outputs]] |
+| C35 | 静态模式强制关闭全局和各系列动画，等待本次绘制完成再冻结。交互动效使用 preset 的 `motion` 默认值，保留显式关闭选项。有界时长和延迟是 C24 的安全覆写。 | 工程 | C24、C26、[[D9-render-mode-policy]] |
+| C36 | 静态输出优先采用主题 `exportBg`，交互使用常规主题底色。显式底色优先于主题默认值。画布像素与 PNG 字节数独立限制。 | 工程 | C24、C26、[[D10-static-render-outputs]] |

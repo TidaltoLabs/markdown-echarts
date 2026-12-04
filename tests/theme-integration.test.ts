@@ -3,11 +3,12 @@
 import MarkdownIt from "markdown-it";
 import { describe, expect, it, vi } from "vitest";
 import {
+  disposeEChartsBlocks,
   renderEChartsBlocks,
   type EChartsEngine,
   type EChartsInstanceLike
 } from "../src/browser.js";
-import { markdownItECharts } from "../src/index.js";
+import { markdownItECharts, type CompiledThemeRegistry } from "../src/index.js";
 import { allowedTopLevelOptionKeys } from "../src/security-policy.js";
 
 /** 渲染一段只含单个围栏的 Markdown */
@@ -261,7 +262,7 @@ describe("preset 通道", () => {
       "#d97706",
       "#db2777"
     ]);
-    expect(option.backgroundColor).toBe("transparent");
+    expect(option.backgroundColor).toBe("#ffffff");
   });
 
   it("输出顶层键全部在 option 白名单内", async () => {
@@ -292,8 +293,47 @@ describe("preset 通道", () => {
     expect(firstOption(setOption).color).toEqual(["#ff0000"]);
   });
 
-  it("系列级动画始终关闭", async () => {
-    createDocumentWithChart("aurora-glass");
+  it.each(["inline-svg", "svg-image", "interactive"] as const)(
+    "%s 尊重显式禁用动效和底色",
+    async (outputMode) => {
+      createDocumentWithChart("aurora-glass", [
+        "      animation: true",
+        "      animationDuration: 780",
+        "  animation: false",
+        "  backgroundColor: '#102030'"
+      ].join("\n"));
+      const { engine, setOption } = fakeEngine();
+      await renderEChartsBlocks(document, { engine, outputMode });
+      const option = firstOption(setOption);
+      expect(option.backgroundColor).toBe("#102030");
+      expect(option.animation).toBe(false);
+      expect(option.animationDuration).toBe(0);
+      expect(option.series).toEqual([expect.objectContaining({
+        animation: false,
+        animationDuration: 0
+      })]);
+      disposeEChartsBlocks(document);
+    }
+  );
+
+  it("冻结模式强制关闭主题与系列动效并使用深色导出底色", async () => {
+    createDocumentWithChart("midnight-glass", "      animation: true");
+    const { engine, setOption } = fakeEngine();
+    await renderEChartsBlocks(document, { engine });
+    const option = firstOption(setOption);
+    expect(option.backgroundColor).toBe("#0f172a");
+    expect(option.animation).toBe(false);
+    expect(option.series).toEqual([expect.objectContaining({ animation: false })]);
+  });
+
+  it("交互模式应用主题动效并限制显式时长和延迟", async () => {
+    createDocumentWithChart("aurora-glass", [
+      "      animationDelay: 6000",
+      "      animationDelayUpdate: '-100'",
+      "      animationDuration: 120",
+      "  animationDelay: -10"
+    ].join("\n"));
+    const config = extractDefinition(document.body.innerHTML);
     const { engine, setOption } = fakeEngine();
 
     await renderEChartsBlocks(document, {
@@ -302,11 +342,56 @@ describe("preset 通道", () => {
     });
 
     const option = firstOption(setOption);
-    expect(option.animation).toBe(false);
-    expect(option.animationDuration).toBe(0);
-    const series = option.series as Record<string, unknown>[];
-    expect(series[0]?.animation).toBe(false);
-    expect(series[0]?.animationDuration).toBe(0);
+    expect(option).toMatchObject({
+      backgroundColor: "transparent",
+      animation: true,
+      animationDuration: 850,
+      animationDurationUpdate: 450,
+      animationDelay: 0,
+      series: [{
+        animationDelay: 5000,
+        animationDelayUpdate: 0,
+        animationDuration: 120
+      }]
+    });
+    expect(extractDefinition(document.body.innerHTML)).toEqual(config);
+    disposeEChartsBlocks(document);
+  });
+
+  it("原生项目主题使用显式导出 Token，交互保留引擎底色", async () => {
+    const themeRegistry = {
+      version: 1,
+      themes: {
+        "brand-native": {
+          version: 1,
+          name: "brand-native",
+          kind: "native",
+          tokens: { colors: { exportBg: "#123456" } },
+          native: { backgroundColor: "#223344" }
+        }
+      },
+      aliases: {},
+      paths: {}
+    } satisfies CompiledThemeRegistry;
+    const option = {
+      xAxis: { type: "category", data: ["A"] },
+      yAxis: { type: "value" },
+      series: [{ type: "bar", data: [1], animation: true }]
+    };
+    for (const outputMode of ["inline-svg", "interactive"] as const) {
+      document.body.innerHTML = "";
+      createDocumentWithDefinition({ version: 1, theme: "brand-native", option });
+      const { engine, init, setOption } = fakeEngine();
+      const [result] = await renderEChartsBlocks(document, { engine, themeRegistry, outputMode });
+      expect(result?.success, result?.error?.message).toBe(true);
+      expect(init.mock.calls[0]?.[1]).toEqual({ backgroundColor: "#223344" });
+      expect(firstOption(setOption).backgroundColor)
+        .toBe(outputMode === "interactive" ? undefined : "#123456");
+      expect(firstOption(setOption).series).toEqual([
+        expect.objectContaining({ animation: false })
+      ]);
+      disposeEChartsBlocks(document);
+    }
   });
 
   it("tooltip 强制 richText", async () => {

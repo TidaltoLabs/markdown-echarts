@@ -146,7 +146,7 @@ assertKnownThemeName("no-such-theme"); // 抛 UNKNOWN_THEME，消息列出可用
 
 ### 当前限制
 
-- 预设的 `motion` Token 与画布底色只进入契约；「哪些输出模式启用动效」由后续里程碑落地，**当前所有输出模式仍强制关闭动画**。
+- 交互模式可按预设的 `motion` Token 播放动画。静态 SVG 优先使用主题的 `exportBg`，显式 `option.backgroundColor` 优先于主题底色。
 - 依赖容器尺寸的布局自适应（类目轴自动倾斜、自动换行、grid 四边分档）不在本版本，由后续里程碑以宿主渲染选项提供。
 
 ## 自定义主题
@@ -295,26 +295,52 @@ markdown.use(markdownItECharts, {
 
 | `outputMode` | 结果 | 适用场景 |
 | --- | --- | --- |
-| `interactive` | 保留 ECharts 实例与响应式尺寸监听 | 网页交互预览 |
-| `inline-svg` | 冻结为内联 SVG | 打印与 PDF |
+| `interactive` | 默认交互 SVG，可选 Canvas，保留实例与尺寸监听 | 网页交互预览 |
+| `inline-svg` | 默认静态输出，冻结为内联 SVG | 打印与 PDF |
 | `svg-image` | 冻结为 SVG Data URL 图片 | 需要 `<img>` 语义的场景 |
+| `png-image` | 冻结为 PNG Data URL 图片 | 文档位图或宽幅静态图 |
 
-浏览器引擎会强制关闭全局与各系列动画，因此 Markdown 里的动画参数不会改变静态 SVG、快速预览、精确预览或 PDF 的结果。
+静态模式关闭全局与各系列动画，并等待本次绘制完成。交互模式采用 preset 的动效设置，显式关闭动画仍然有效。交互动效的延迟和时长限制为 0–5000 毫秒。
 
 ### 渲染选项
 
 | 选项 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `engine` | `EChartsEngine` | `defaultEChartsEngine` | 自定义引擎（测试或替换实现） |
-| `outputMode` | `EChartsOutputMode` | 引擎默认 | 见上表 |
-| `timeoutMs` | `number` | 无 | 单个图表的渲染超时 |
+| `canvasEngine` | `EChartsCanvasEngine` | 按需加载 | 自定义 Canvas 引擎，用于交互 Canvas 或 PNG |
+| `outputMode` | `EChartsOutputMode` | `inline-svg` | 见上表 |
+| `interactiveRenderer` | `svg` 或 `canvas` | `svg` | 交互模式的渲染器 |
+| `layoutMode` | `card` 或 `expanded` | 无 | 类目标签与网格的布局档位。PNG 的 `expanded` 档可据图表内容计算宽幅画布 |
+| `targetWidth` | `number` | 无 | 宿主给出的正逻辑像素宽度，配合 `layoutMode` 启用布局计算。PNG 也可单独用它指定逻辑宽度 |
+| `timeoutMs` | `number` | `5000` | 单图绘制和 PNG 编码各自的超时 |
 | `signal` | `AbortSignal` | 无 | 中止信号 |
 | `themeRegistry` | `CompiledThemeRegistry` | 无 | 与 Markdown 侧共享的项目注册表 |
 | `resolveTheme` | `(theme, element) => string \| object \| null \| undefined` | 无 | 兜底覆盖引擎主题参数；内置主题名已自带主题，通常不需要 |
-| `concurrency` | `number` | `2` | `renderEChartsBlocks` 的并发上限，最小为 1 |
+| `concurrency` | `number` | 普通输出 `2`，PNG `1` | `renderEChartsBlocks` 的并发上限，最小为 1 |
 | `onError` | `(error, element, index) => void` | 无 | `renderEChartsBlocks` 的渲染失败回调 |
 
 返回值 `EChartsBlockRenderOutcome` 包含 `element`、`outputMode`、`success`、`durationMs`，以及可选的 `error` 与 `instance`。
+
+### 宿主选择静态输出或网页交互
+
+同一份围栏可用于两种宿主路径。文档预览传入静态模式，网页交互传入渲染器与逻辑宽度。重新渲染整个容器时先用 Markdown 生成新的占位节点，单个已有占位可调用 `renderEChartsBlock`。
+
+```ts
+await renderEChartsBlocks(documentPreview, {
+  outputMode: rasterizeCharts ? "png-image" : "inline-svg",
+  themeRegistry
+});
+
+await renderEChartsBlocks(webPreview, {
+  outputMode: "interactive",
+  interactiveRenderer: "canvas",
+  layoutMode: "card",
+  targetWidth: 640,
+  themeRegistry
+});
+```
+
+PNG 采样目标为 4×，以 0.5× 逐档降到至少 2×，最高 3200 万像素，编码后最多 8 MiB。超限或编码失败时，当前围栏显示错误，其他图表继续渲染。静态图片的 PNG Data URL 由库生成，围栏仍遵循相同的资源限制。
 
 ## 输出 PDF
 
@@ -431,8 +457,10 @@ markdown.use(markdownItECharts, {
 | `disposeEChartsBlocks(root)` / `disposeEChartsBlock(element)` | 释放实例 |
 | `RenderEChartsBlocksOptions` / `RenderEChartsBlockOptions` | 渲染选项 |
 | `EChartsBlockRenderOutcome` | 单个图表的渲染结果 |
-| `EChartsOutputMode` | `interactive` \| `inline-svg` \| `svg-image` |
+| `EChartsOutputMode` | `interactive` \| `inline-svg` \| `svg-image` \| `png-image` |
+| `EChartsInteractiveRenderer` | 交互 SVG 或 Canvas |
 | `EChartsEngine` / `defaultEChartsEngine` | 引擎接口与默认实现 |
+| `EChartsCanvasEngine` / `EChartsCanvasInstanceLike` | 自定义 Canvas 引擎与位图采样接口 |
 | `EChartsInstanceLike` | 引擎返回的实例最小接口 |
 | `freezeEChartsSvg(...)` | 把实例冻结为 SVG |
 | `cloneSafeEChartsSvg(...)` | 克隆并清洗 SVG |
@@ -445,8 +473,8 @@ markdown.use(markdownItECharts, {
 
 **配置里的函数或外部图片被拒绝。** 这是默认安全策略（`UNSAFE_OPTION`）。不要试图绕过它去执行 YAML 中的 JavaScript；如确需扩展能力，请在明确风险后扩展验证器。
 
-**想用自己的 ECharts 主题。** 内置主题名已覆盖常见需求（见「内置主题」）；仍需自定义时，用 `resolveTheme` 覆盖引擎主题参数，或等自定义主题里程碑提供编译时融合。
+**想用自己的 ECharts 主题。** 参照[自定义主题](#自定义主题)编译注册表，并把同一产物传入 Markdown 侧与浏览器侧。
 
-**打印或 PDF 里图表停在动画中间帧。** 不会出现：浏览器引擎强制关闭动画。但要确保在图表渲染完成之后再分页或调用 `page.pdf()`。
+**打印或 PDF 时如何等待图表就绪？** 使用静态输出模式，等待 `renderEChartsBlocks` 完成后再分页或调用 `page.pdf()`。
 
 **如何只解析不渲染。** 直接调用 `parseEChartsFence(source, options)`，它返回规范化后的纯数据配置，适合在服务端做校验或生成报告。

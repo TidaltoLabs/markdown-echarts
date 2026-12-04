@@ -25,6 +25,9 @@ test("真实 ECharts 渲染官方主题、三套预设和核心深色主题", as
     await expect(chart.locator('path[fill^="url(#"]').first()).toBeAttached();
   }
 
+  const darkPreset = frozen.filter({ has: page.locator("figcaption", { hasText: "midnight-glass" }) });
+  await expect(darkPreset.locator('svg [fill="#0f172a"]').first()).toBeAttached();
+
   const editorial = page.getByRole("figure").filter({ hasText: "editorial" });
   await expect(editorial.locator('path[fill="#1e40af"]').first()).toBeAttached();
 });
@@ -57,4 +60,52 @@ test("交互模式保留实例，销毁会移除图表", async ({ page }) => {
   await expect(svg).toHaveCount(1);
   await page.getByRole("button", { name: "Dispose charts" }).click();
   await expect(svg).toHaveCount(0);
+});
+
+test("交互 SVG 按预设播放入场动画", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const charts = await openGallery(page, "?mode=interactive&scenario=motion");
+  await expect(charts.locator('figure[data-echarts-rendered="interactive"] svg')).toHaveCount(1);
+  await expect(charts).toHaveAttribute("data-bar-heights", "3");
+});
+
+test("网页可选择交互 Canvas，释放时移除绘图节点", async ({ page }) => {
+  const charts = await openGallery(page, "?mode=interactive&renderer=canvas");
+  const canvas = charts.locator('figure[data-echarts-rendered="interactive"] canvas').first();
+  await expect(canvas).toBeVisible();
+  await expect(charts.locator("svg")).toHaveCount(0);
+  const initialWidth = await canvas.evaluate((node: HTMLCanvasElement) => node.width);
+  await charts.evaluate((node) => { node.style.width = "430px"; });
+  await expect.poll(() => canvas.evaluate((node: HTMLCanvasElement) => node.width)).toBeLessThan(initialWidth);
+  await page.getByRole("button", { name: "Dispose charts" }).click();
+  await expect(canvas).toHaveCount(0);
+});
+
+test("宽幅 PNG 在像素预算内降档并可由 Chromium 解码", async ({ page }) => {
+  const charts = await openGallery(page, "?mode=png-image&scenario=wide&targetWidth=2200");
+  const image = charts.locator('figure[data-echarts-rendered="png-image"] img');
+  await expect(image).toHaveAttribute("src", /^data:image\/png;base64,/u);
+  const size = await image.evaluate(async (node: HTMLImageElement) => {
+    await node.decode();
+    return [node.naturalWidth, node.naturalHeight];
+  });
+  expect(size).toEqual([7700, 3430]);
+  await expect(charts.locator("canvas, svg")).toHaveCount(0);
+});
+
+test("宿主启用紧凑布局后，长中文类目标签折行且仍位于 SVG 内", async ({ page }) => {
+  const charts = await openGallery(page, "?mode=interactive&scenario=layout&targetWidth=320");
+  const svg = charts.locator("svg");
+  const boxes = await svg.evaluate((node) => {
+    const labels = [...node.querySelectorAll("text")].filter((label) =>
+      /(年度非常长|需要在|换行|^行$)/u.test(label.textContent ?? ""));
+    const viewport = node.getBoundingClientRect();
+    return labels.map((label) => {
+      const bounds = label.getBoundingClientRect();
+      return [bounds.left - viewport.left, bounds.top - viewport.top,
+        viewport.right - bounds.right, viewport.bottom - bounds.bottom];
+    });
+  });
+  expect(boxes.length).toBeGreaterThanOrEqual(2);
+  expect(Math.min(...boxes.flat()), JSON.stringify(boxes)).toBeGreaterThanOrEqual(-1);
 });

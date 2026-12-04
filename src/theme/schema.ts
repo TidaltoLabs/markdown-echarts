@@ -171,7 +171,7 @@ export const themeSeriesStyleSchema = z
  */
 export const themeMotionSchema = z
   .object({
-    /** 紧凑卡片态是否开启动画 */
+    /** 交互动效的主题默认开关，字段名沿用初版契约 */
     enabledInCard: z.boolean().default(true),
     /** 首次入场动画时长（毫秒） */
     duration: z.number().int().min(0).max(5000),

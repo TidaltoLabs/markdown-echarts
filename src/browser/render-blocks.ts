@@ -22,7 +22,7 @@ export async function renderEChartsBlocks(
   );
   const concurrency = Math.max(
     1,
-    Math.min(options.concurrency ?? 2, elements.length || 1)
+    Math.min(options.concurrency ?? (options.outputMode === "png-image" ? 1 : 2), elements.length || 1)
   );
   const queue = elements.entries();
 

@@ -123,7 +123,7 @@ describe("浏览器 ECharts 渲染", () => {
     ).toBeNull();
   });
 
-  it("全局及系列级动画始终关闭", async () => {
+  it("语义主题的交互图表仍默认关闭全局与系列动画", async () => {
     createDocumentWithChart();
     const { engine, setOption } = fakeEngine();
 
@@ -293,6 +293,32 @@ describe("浏览器 ECharts 渲染", () => {
     expect(dispose).toHaveBeenCalledOnce();
   });
 
+  it("静态 SVG 等待引擎绘制终态再冻结", async () => {
+    createDocumentWithChart();
+    const element = document.querySelector<HTMLElement>("figure")!;
+    const host = element.querySelector<HTMLElement>(".md-echarts-host")!;
+    let finished!: () => void;
+    let firstFrame!: () => void;
+    const drawn = new Promise<void>((resolve) => { firstFrame = resolve; });
+    const engine = engineWith({
+      on: (_name, callback) => { finished = callback; },
+      setOption: () => {
+        host.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg"><text>初始帧</text></svg>';
+        firstFrame();
+      }
+    });
+    const result = renderEChartsBlock(element, { engine });
+    await drawn;
+    for (let frame = 0; frame < 3; frame++) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
+    expect(element.hasAttribute("data-echarts-pending")).toBe(true);
+    host.querySelector("text")!.textContent = "终态";
+    finished();
+    expect((await result).success).toBe(true);
+    expect(host.querySelector("text")?.textContent).toBe("终态");
+  });
+
   it("订阅完成事件失败时释放引擎并尝试卸载监听", async () => {
     createDocumentWithChart();
     const cause = new Error("订阅失败");
@@ -364,9 +390,18 @@ describe("浏览器 ECharts 渲染", () => {
     const [outcome] = await renderEChartsBlocks(document, { engine, outputMode: "interactive" });
 
     expect(outcome?.success).toBe(true);
-    expect(observe).toHaveBeenCalledWith(document.querySelector(".md-echarts-host"));
+    const host = document.querySelector<HTMLElement>(".md-echarts-host")!;
+    expect(observe).toHaveBeenCalledWith(host);
+    onResize();
+    expect(resize).not.toHaveBeenCalled();
+    Object.defineProperty(host, "clientHeight", { value: 310 });
     onResize();
     expect(resize).toHaveBeenCalledOnce();
+    Object.defineProperty(host, "clientWidth", { value: 460 });
+    onResize();
+    expect(resize).toHaveBeenCalledTimes(2);
+    onResize();
+    expect(resize).toHaveBeenCalledTimes(2);
     disposeEChartsBlocks(document);
     expect(disconnect).toHaveBeenCalledOnce();
   });
