@@ -21,7 +21,7 @@ related:
 |---|---|---|---|---|
 | — | `0.1.0` | 初始版本（里程碑体系建立前） | ✅ 已发布 | — |
 | **M01** | `0.2.z` | 内置主题 | ✅ 已验收（`0.2.0`） | 前置调研与本地验收完成，见 [[M01-builtin-themes]] |
-| **M02** | `0.3.z` | 自定义主题 | 🔄 实现完成待验收 | Node CLI 与两端共享注册表已实现。覆盖率、真实 Chromium、独立安装和 MorphDoc 宿主演练已通过，见 [[M02-custom-themes]] §九 |
+| **M02** | `0.3.z` | 自定义主题 | ✅ 已验收（`0.3.0`） | 分支推送和 PR 的 GitHub CI 均通过。独立安装和 MorphDoc 宿主演练见 [[M02-custom-themes]] §九 |
 | **M03** | `0.4.z` | 渲染控制 | ⏳ 待开工 | 依赖 M01；外部调研部分已落盘；设计输入已到位；D-9 已定案 |
 | — | `1.0.0` | 首个可用版 | ⏳ | — |
 
@@ -96,3 +96,4 @@ related:
 | 2026-12-04 | 确认 M02 的 CLI 构建接入基线，两端共享生成注册表。落盘 [[03-theme-build-integration]]、[[D8-theme-build-cli]]，新增 [[A1-theme-token-contract]] v1.3 草案和 [[M02-custom-themes]] 验证计划 | — |
 | 2026-12-04 | M02 完成最小验证，Node、TypeScript NodeNext 和 Vite 7/8 共享注册表，三种引用的实际 SVG 一致。见 [[M02-custom-themes]] §3.6 | — |
 | 2026-12-04 | M02 实现完成，独立 npm 安装与实际 MorphDoc 服务、连续预览通过验证。覆盖率与 Chromium 验收记录见 [[M02-custom-themes]] §九 | — |
+| 2026-12-04 | M02 的分支和 PR 均通过 GitHub CI，用户确认验收。包版本和变更正文已归档，Release 在 M03 完成后统一执行。见 [[M02-custom-themes]]、[[CHANGELOG]] | `0.3.0` |

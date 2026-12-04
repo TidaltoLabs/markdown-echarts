@@ -1,7 +1,7 @@
 ---
 title: M02 · 自定义主题
 type: milestone
-status: active
+status: completed
 milestone: M02
 version_range: 0.3.z
 updated: 2026-12-04
@@ -57,7 +57,7 @@ related:
 [x] 数据模型草案和待验证项已明确
 ```
 
-用户已确认构建接入基线及本阶段边界。实现与本地验证完成，等待用户验收。
+用户已确认构建接入基线及本阶段边界。实现、本地验证和 GitHub CI 均已通过，用户已确认验收。
 
 ### 3.4 依赖
 
@@ -153,12 +153,14 @@ related:
 [x] 覆盖率门禁 N/A
 
 —— 编码阶段（已有代码交付）——
-[x] 覆盖率达标（以 AGENTS.md §五 为准）
+[x] 前置调研完成且落盘
+[x] 可执行源码逐文件通过四项覆盖率门禁（以 AGENTS.md §五 为准）
 [x] 测试四层齐备：单元 / 集成 / E2E / 故障注入
+[x] Playwright 真实浏览器与截图验收通过
 [x] 无新增未记录的技术债
-[x] ROADMAP 已同步，CHANGELOG 已记录在 Unreleased
-[ ] 验收后版本升至 0.3.0，变更正文移入对应版本段
-[ ] 用户已确认验收
+[x] ROADMAP 与 CHANGELOG 已同步
+[x] 版本已更新为 0.3.0
+[x] 用户已确认验收
 ```
 
 ## 八、风险与未决
@@ -176,7 +178,7 @@ related:
 
 ## 九、验收记录
 
-2026-12-04 完成实现验收准备，结果如下。
+2026-12-04 用户确认验收，结果如下。
 
 | 检查 | 验证结果 |
 | --- | --- |
@@ -184,9 +186,10 @@ related:
 | 类型、测试与覆盖率 | macOS 的 Node.js 22.23.5、26.13.1，以及 CI 同款 Linux x64 Playwright 镜像上的 Node.js 26.13.1 均通过 `pnpm run verify`。15 个文件、343 项测试通过。语句 1225/1225、分支 863/863、函数 224/224、行 1193/1193，逐文件门禁通过。 |
 | 冻结安装与正式打包 | 独立目录通过 `pnpm install --frozen-lockfile`。实际 npm 压缩包安装到临时项目，验证 Markdown 入口、浏览器入口、样式、Node 构建 API、安装后的 CLI 及 `.mjs`、`.d.mts` 产物。 |
 | Linux 真实 Chromium | `pnpm run test:visual` 通过 7 项，含既有参考截图。M02 验证名称、别名和路径生成同一份带品牌渐变的 SVG，以及原生主题实际应用配色。macOS 通过 6 项，Linux 专用截图按配置跳过。 |
+| GitHub CI | 验收提交 `ebb34a1` 的分支推送和 PR 各通过 7 个任务，覆盖 Linux、macOS、Windows、类型检查、构建、覆盖率和 Chromium 截图。[分支推送 CI](https://github.com/TidaltoLabs/markdown-echarts/actions/runs/47298826989) · [PR CI](https://github.com/TidaltoLabs/markdown-echarts/actions/runs/47298870717) |
 | MorphDoc 宿主演练 | 隔离复制 renderer、application 和 preview-engine，CLI 先生成注册表，三个包再通过 TypeScript NodeNext 构建。实际应用服务保留四个图表占位且无告警，生产预览由 Vite 7.3.7 打包。真实 Chromium 的连续预览渲染四幅 SVG，三种品牌引用的 SVG 去除引擎生成的标识前缀后相同，内置深色图表也可渲染。 |
 | 故障注入与回归 | 覆盖非法主题、循环继承、路径越界、符号链接、写入失败保护、注册表隔离以及未知主题的局部错误。 |
 
-Vite 宿主演练报告了第三方代码注解位置和分块体积提醒，本次验收只核对构建与渲染。MorphDoc 接入改动留在隔离副本。Windows 测试由现有 GitHub Actions 矩阵执行，本轮暂未触发远程 CI。
+Vite 宿主演练报告了第三方代码注解位置和分块体积提醒，本次验收只核对构建与渲染。MorphDoc 接入改动留在隔离副本。
 
-工作树版本为 `0.2.0`。用户确认验收后，将版本更新为 `0.3.0`，并把 `Unreleased` 正文移至对应版本段。Git 提交、标签、推送和发布另按已约定的授权执行。
+验收版本为 `0.3.0`，变更正文见 [[CHANGELOG]]。版本提交通过 CI 后打本地标签 `v0.3.0`。Release 在 [[M03-render-control]] 完成后统一执行。
