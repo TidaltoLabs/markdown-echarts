@@ -1,6 +1,8 @@
 node_modules/
 dist/
 coverage/
+# 外部参考源码快照（调研取证用），不进入仓库
+_refs/
 *.tsbuildinfo
 *.log
 .DS_Store
