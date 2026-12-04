@@ -1,6 +1,15 @@
 export * from "./dom-contract.js";
 export * from "./markdown-it-plugin.js";
+export * from "./normalize-spec.js";
 export * from "./parse-yaml.js";
 export * from "./protocol.js";
 export * from "./security-policy.js";
 export * from "./semantic-validator.js";
+export type { CompiledThemeRegistry } from "./theme/compiled-registry.js";
+export * from "./theme/json.js";
+export * from "./theme/pipeline.js";
+export * from "./theme/preset.js";
+export * from "./theme/registry.js";
+export { assertSafeNativeTheme, assertSafeExtraCssText } from "./theme/sanitize.js";
+export * from "./theme/schema.js";
+export * from "./theme/stats.js";

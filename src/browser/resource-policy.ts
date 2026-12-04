@@ -10,7 +10,8 @@ const urlFunctionPattern = /url\(\s*(['"]?)(.*?)\1\s*\)/giu;
 
 function assertSafeUrlValue(value: string, context: string) {
   for (const match of value.matchAll(urlFunctionPattern)) {
-    const target = match[2]?.trim() ?? "";
+    // 正则要求第二组参与匹配，空资源对应空字符串。
+    const target = match[2]!.trim();
     if (!target.startsWith("#")) {
       throw new Error(`${context} 包含外部 SVG 资源`);
     }
@@ -47,7 +48,7 @@ export function cloneSafeEChartsSvg(
     }
     if (
       element.tagName.toLowerCase() === "style" &&
-      /@import|url\(\s*(?!['"]?#)/iu.test(element.textContent ?? "")
+      /@import|url\(\s*(?!['"]?#)/iu.test(String(element.textContent))
     ) {
       throw new Error("ECharts SVG 样式包含外部资源");
     }

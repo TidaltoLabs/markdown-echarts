@@ -101,8 +101,8 @@ z — 里程碑内小迭代：每次增量交付递增。
 
 | 层级 | 目标 |
 |---|---|
-| 核心纯函数 | **100%** 分支 |
-| 整体（单里程碑与全局集成） | ≥ **80%** |
+| `src/` 下可执行的库代码与构建脚本 | **逐文件 100%** 语句、分支、函数及行 |
+| 官方主题生成数据 `src/theme/official/themes.ts` | 全量契约与安全校验，生成结果与锁定版本一致 |
 
 核心纯函数范围：`src/parse-yaml.ts`、`src/security-policy.ts`、`src/semantic-validator.ts`、`src/protocol.ts`，以及 M01 起新增的主题 Token 变换纯函数。
 
@@ -117,8 +117,8 @@ z — 里程碑内小迭代：每次增量交付递增。
 |---|---|---|
 | 单元 | 纯函数、契约、映射 | `tests/parse-yaml.test.ts`、`security-policy.test.ts`、`semantic-validator.test.ts` |
 | 集成 | 模块间链路 | `tests/markdown-it-plugin.test.ts`（插件 + 解析 + 校验） |
-| E2E | 进程级完整流程 | `tests/browser-render.test.ts`（happy-dom 中真实渲染 SVG） |
-| 故障注入 | 外部依赖失败时的降级 | **待补**：渲染超时、中止信号、字体未就绪、SVG 含禁止元素、主题对象含函数 |
+| E2E | 从公开入口到真实浏览器的完整流程 | `tests/visual/`（Chromium 的 SVG 结构和截图），`tests/browser-render.test.ts`（happy-dom 中真实引擎渲染回归） |
+| 故障注入 | 外部依赖失败时的降级 | 渲染超时、渲染中止、字体等待、SVG 禁止元素、主题对象含函数和主题继承错误 |
 
 ### 必须有的测试类型
 
@@ -128,9 +128,9 @@ z — 里程碑内小迭代：每次增量交付递增。
 
 ```
 [ ] 前置调研完成且落盘
-[ ] 核心纯函数分支覆盖 100%（若涉及）
-[ ] 整体覆盖率 ≥ 80%
+[ ] 可执行源码逐文件通过四项覆盖率门禁
 [ ] 测试四层齐备（含故障注入）
+[ ] Playwright 真实浏览器与截图验收通过
 [ ] 无新增未记录的技术债
 [ ] ROADMAP 与 CHANGELOG 已同步
 [ ] 版本号已按 §三 更新
@@ -167,7 +167,7 @@ markdown-echarts/
 ```yaml
 ---
 title: <标题>
-type: <research-report|decision|milestone|index|roadmap|changelog|agents-guide|milestone-index|review-record>
+type: <research-report|decision|milestone|index|roadmap|changelog|agents-guide|milestone-index|review-record|architecture>
 status: <draft|draft-vN|active|accepted|completed|superseded>
 updated: YYYY-MM-DD
 related:

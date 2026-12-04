@@ -4,7 +4,7 @@
 [![license](https://img.shields.io/badge/license-Apache%202.0-green.svg)](LICENSE)
 [![CI](https://github.com/TidaltoLabs/markdown-echarts/actions/workflows/ci.yml/badge.svg)](https://github.com/TidaltoLabs/markdown-echarts/actions/workflows/ci.yml)
 
-为 Markdown 增加安全、可验证、可复用的 ECharts YAML 围栏，并在浏览器中渲染为 SVG。
+为 Markdown 增加安全、可验证、可复用的 ECharts YAML 围栏，并在浏览器中渲染为交互图表、静态 SVG 或 PNG。
 
 [安装](#安装) · [快速开始](#快速开始) · [围栏语法](#基本语法) · [使用指南](docs/USAGE.md) · [安全边界](#安全边界)
 
@@ -15,7 +15,7 @@
 - **安全优先**：YAML 先转换为纯数据对象，默认拒绝函数、外部资源、HTML formatter、原型污染属性与超限配置，适合处理不受信任的 Markdown。
 - **可验证**：协议校验加系列语义校验，错误消息带配置路径；配置错误只变成局部错误占位，不会中断整篇文档。
 - **宿主无关**：不依赖 React、Paged.js 或特定 PDF 引擎。生成的 HTML 可直接用于网页预览，也可以在图表渲染完成后交给 Chromium 输出 PDF。
-- **打印友好**：浏览器运行时强制关闭全局与系列动画，静态 SVG 不会停在动画中间帧。
+- **打印友好**：静态 SVG 和 PNG 输出关闭全局与系列动画，并等本次绘制完成后冻结。
 - **类型完整**：TypeScript 类型与多入口导出（Markdown 侧、浏览器侧、样式）。
 
 ## 安装
@@ -122,9 +122,42 @@ YAML 锚点、别名或自定义标签。
 | `version` | `1` | `1` | 围栏协议版本 |
 | `height` | CSS 长度 | `80mm` | 支持 `mm`、`cm`、`in`、`px` |
 | `aspectRatio` | 正数 | 无 | 与 `height` 二选一；指定后不补默认高度 |
-| `theme` | `document`、`light`、`dark` | `document` | ECharts 主题 |
+| `theme` | 主题引用 | `document` | 支持语义名、内置名，以及已编译的项目主题名、别名或项目相对路径 |
 | `caption` | 字符串 | 无 | 图表标题说明 |
 | `option` | 对象 | 必填 | 经过安全和语义验证的 ECharts 配置 |
+
+## 内置主题
+
+围栏的 `theme` 字段写名称即可，**不需要宿主配置 `resolveTheme`**。
+
+| 类别 | 名称 | 行为 |
+| --- | --- | --- |
+| 语义名 | `document`（默认）、`light`、`dark` | 保持既有语义：`document` 与 `light` 用 ECharts 默认亮色，`dark` 用 ECharts 核心内置 tokens 版 |
+| 官方主题 | `vintage`、`macarons`、`dark-classic` 等 36 个 | 纯数据对象直通引擎，由 ECharts 按「option 显式值优先」合并 |
+| 自研预设 | `aurora-glass`、`midnight-glass`、`editorial` | 经变换管线注入 option：渐变柱、发光阴影、圆角与安全 tooltip |
+
+- 官方主题名与 ECharts `theme/` 目录的文件名一致；官方 `dark.js` 以 `dark-classic` 提供，避免覆盖 ECharts 核心内置的 `dark`。
+- 未知主题名在**解析期**报 `UNKNOWN_THEME`，错误消息列出可用主题及中文名；该围栏变成局部错误占位，不影响其他图表。
+- 交互模式可按预设 `motion` Token 播放动效，静态 SVG 优先使用预设的导出底色。
+
+```ts
+import { listThemes, resolveTheme } from "@tidaltolabs/markdown-echarts";
+
+listThemes(); // [{ name: "document", label: "跟随文档", kind: "semantic" }, ...]
+resolveTheme("aurora-glass"); // { kind: "definition", definition: { ... } }
+```
+
+## 自定义主题
+
+使用内置主题时可以直接渲染。项目新增 JSON 或 YAML 主题后，在项目根目录运行以下命令，并将它加入宿主的构建脚本，在 TypeScript 检查或打包前执行。
+
+```bash
+pnpm exec markdown-echarts compile-themes --themes ./themes --out ./src/generated/chart-themes.mjs
+```
+
+两端各自导入同一个生成模块，把它作为 Markdown 插件的 `parse.themeRegistry` 和浏览器的 `themeRegistry`。这样围栏就可以写 `theme: brand-theme`、显式别名 `theme: brand` 或 `theme: ./themes/brand.yaml`，三者会归一为同一个主题名。
+
+主题文件、构建脚本和两端导入的完整示例见[使用指南](docs/USAGE.md#自定义主题)。
 
 ## 数据来源
 
@@ -339,17 +372,18 @@ const outcomes = await renderEChartsBlocks(document, {
 });
 ```
 
-输出模式：
-
-- `interactive`：保留 ECharts 实例和响应式尺寸监听；
-- `inline-svg`：冻结为内联 SVG，适合打印和 PDF；
-- `svg-image`：冻结为 SVG Data URL 图片。
+| 宿主的 `outputMode` | 图表产物 |
+| --- | --- |
+| `inline-svg`（默认） | 静态内联 SVG，适合打印和 PDF |
+| `svg-image` | 静态 SVG 图片，保留矢量 |
+| `png-image` | 静态 PNG 图片，可用 `layoutMode: "expanded"` 生成宽幅位图 |
+| `interactive` | 默认交互 SVG，可用 `interactiveRenderer: "canvas"` 选择交互 Canvas |
 
 PDF 输出前应等待所有图表、字体和图片完成，再开始分页或调用
 Chromium `page.pdf()`。
 
-浏览器引擎会强制关闭全局及各系列动画，Markdown 中的动画参数不会改变
-静态 SVG、快速预览、精确预览或 PDF，避免输出停留在动画中间帧。
+静态模式关闭全局和各系列的动画，等引擎完成本次绘制后冻结。
+交互 SVG 和 Canvas 都可依主题配置动效。由宿主传入 `layoutMode` 与 `targetWidth` 启用尺寸自适应。完整接入示例见[使用指南](docs/USAGE.md#浏览器渲染)。
 ECharts 围栏使用专用 `figure.md-echarts` DOM，不会套用普通代码围栏的
 `pre.md-fences` 样式。
 
@@ -391,13 +425,30 @@ ECharts 围栏使用专用 `figure.md-echarts` DOM，不会套用普通代码围
 ## 开发与验证
 
 ```bash
-pnpm install
-pnpm run typecheck
-pnpm run test
-pnpm run build
+pnpm install --frozen-lockfile
+pnpm run verify
 ```
 
-`pnpm run dev` 以监听模式编译 `src`。Node.js 版本以 `.nvmrc` 为准。
+以上命令在独立检出目录运行。`pnpm run verify` 执行类型检查、Vitest 覆盖率门禁和构建。覆盖率门禁以 [[AGENTS]] 为准。`pnpm run dev` 以监听模式编译 `src`。Node.js 版本以 `.nvmrc` 为准。
+
+### 浏览器与截图验证
+
+`pnpm exec playwright install chromium` 安装浏览器。`pnpm run test:visual` 从构建后的公开入口执行真实 ECharts 验证。生成和比较截图时使用与 CI 相同的 Linux x64 镜像。
+
+```bash
+docker run --rm --platform linux/amd64 --ipc=host \
+  -v "$PWD:/work" -v /work/node_modules -w /work \
+  mcr.microsoft.com/playwright:v1.65.0-noble \
+  bash -lc 'npm install --global pnpm@11.5.0 && pnpm install --frozen-lockfile && pnpm run test:visual'
+```
+
+需要更新参考图时，在相同镜像中执行 `pnpm run test:visual --update-snapshots=changed`，在 PR 中同时审阅用例与截图差异。
+
+### CI 与发布基线
+
+分支推送和面向 `main` 的 PR 运行 CI。固定检查名称为 `Coverage` 和 `Visual regression / Chromium`，用于配置分支的必过检查。
+
+`vX.Y.Z` 标签触发 Release。准备发布时，同步修改 `package.json` 版本并将本版条目移入 `CHANGELOG` 的 `## [X.Y.Z] - YYYY-MM-DD` 版本段。工作流校验三个版本值，抽取该段正文，然后打包并在临时消费项目安装验证。验证后的 npm 压缩包与 `release-notes.md` 一同保存在 Actions 产物中。
 
 参考：
 

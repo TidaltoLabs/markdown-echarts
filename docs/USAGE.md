@@ -8,6 +8,8 @@
 - [安装与同伴依赖](#安装与同伴依赖)
 - [完整流程](#完整流程)
 - [围栏字段详解](#围栏字段详解)
+- [内置主题](#内置主题)
+- [自定义主题](#自定义主题)
 - [数据来源与 dataset](#数据来源与-dataset)
 - [错误处理](#错误处理)
 - [浏览器渲染](#浏览器渲染)
@@ -26,18 +28,19 @@ npm install @tidaltolabs/markdown-echarts echarts markdown-it
 
 | 包 | 角色 | 版本要求 |
 | --- | --- | --- |
-| `@tidaltolabs/markdown-echarts` | 本包 | `^0.1.0` |
+| `@tidaltolabs/markdown-echarts` | 本包 | 自定义主题从 `0.3.0` 提供 |
 | `echarts` | 同伴依赖，浏览器运行时使用 | `^6.1.0` |
 | `markdown-it` | 同伴依赖，围栏插件的类型与渲染 | `^14.3.0` |
 
 同伴依赖由宿主安装，本包不打包它们，这样宿主可以与自己的图表、Markdown 管线共用同一份实例。要求 Node.js 22 或更高版本。
 
-本包提供三个入口：
+本包提供以下入口：
 
 | 入口 | 内容 |
 | --- | --- |
 | `@tidaltolabs/markdown-echarts` | Markdown 侧：围栏插件、解析、安全与语义校验 |
 | `@tidaltolabs/markdown-echarts/browser` | 浏览器侧：渲染、SVG 冻结与释放 |
+| `@tidaltolabs/markdown-echarts/build` | Node 构建侧：检查主题并生成注册表 |
 | `@tidaltolabs/markdown-echarts/styles.css` | 图表、标题与错误占位样式 |
 
 ## 完整流程
@@ -98,11 +101,145 @@ disposeEChartsBlocks(document);
 | `version` | `1` | `1` | 围栏协议版本，当前只支持 `1` |
 | `height` | CSS 长度 | `80mm` | 大于零的 `mm`、`cm`、`in` 或 `px` |
 | `aspectRatio` | 正数（≤ 10） | 无 | 与 `height` 二选一；指定后不再补默认高度 |
-| `theme` | `document`、`light`、`dark` | `document` | ECharts 主题，宿主可通过 `resolveTheme` 映射为实际主题对象 |
+| `theme` | 主题引用 | `document` | 语义名、内置名或已编译的项目主题名、别名、项目相对路径；未知引用报 `UNKNOWN_THEME` |
 | `caption` | 字符串（1～500 字符） | 无 | 图表标题说明，渲染为 `figcaption` |
 | `option` | 对象 | 必填 | 经过安全与语义校验的 ECharts 配置 |
 
 YAML 层面还有三条硬性限制：不允许锚点、别名和显式标签（分别对应 `YAML_ANCHOR_NOT_ALLOWED`、`YAML_ALIAS_NOT_ALLOWED`、`YAML_TAG_NOT_ALLOWED`）。单份围栏源码默认不超过 512 KiB（`SOURCE_TOO_LARGE`）。
+
+## 内置主题
+
+围栏的 `theme` 字段写名称即可，**不需要宿主配置 `resolveTheme`**。名称语法为 `[a-z][a-z0-9-]*`。
+
+### 三类主题
+
+| 类别 | 名称 | 渲染行为 |
+| --- | --- | --- |
+| 语义名 | `document`（默认）、`light`、`dark` | 保持既有语义：`document` 与 `light` 用 ECharts 默认亮色，`dark` 用 ECharts 核心内置 tokens 版 |
+| 官方主题 | 36 个，名称与 ECharts `theme/` 目录文件名一致；官方 `dark.js` 以 `dark-classic` 提供 | 纯数据对象直通 `engine.init(host, themeObject)`，由 ECharts 按「option 显式值优先」合并 |
+| 自研预设 | `aurora-glass`、`midnight-glass`、`editorial` | 经变换管线（Stage 100 / 200 / 300 / 400a / 900）注入 option |
+
+### 两条通道的差异
+
+- **native（官方主题）**：主题不进入 option，因此不受 option 顶层键白名单约束；ECharts 内部按组件类型合并，围栏里显式写出的样式始终优先。
+- **preset（自研预设）**：管线只注入白名单内的键，已显式指定的路径不会被覆盖。`editorial` 通过 `extends` 继承 `aurora-glass`，色板整段替换而非按索引合并。
+
+Stage 900 无条件覆写，不受「尊重显式样式」约束：`tooltip.renderMode` 强制为 `richText`；用户 option 的 `tooltip.extraCssText` 被剥离并替换为主题的受控样式；含 `<`、`on*=`、`javascript:` 的 `formatter` 被移除。
+
+### 主题 API
+
+```ts
+import {
+  assertKnownThemeName,
+  listThemes,
+  resolveTheme
+} from "@tidaltolabs/markdown-echarts";
+
+listThemes();
+// [{ name: "document", label: "跟随文档", kind: "semantic" }, ...]
+
+resolveTheme("aurora-glass");
+// { kind: "definition", definition: { name, version, kind: "preset", meta, tokens } }
+
+assertKnownThemeName("no-such-theme"); // 抛 UNKNOWN_THEME，消息列出可用主题
+```
+
+### 当前限制
+
+- 交互模式可按预设的 `motion` Token 播放动画。静态 SVG 优先使用主题的 `exportBg`，显式 `option.backgroundColor` 优先于主题底色。
+- 依赖容器尺寸的布局自适应（类目轴自动倾斜、自动换行、grid 四边分档）不在本版本，由后续里程碑以宿主渲染选项提供。
+
+## 自定义主题
+
+内置主题随包提供，可跳过本节。启用项目主题时，把 JSON、YAML 或 YML 文件放在项目的主题目录，并在宿主构建开始时生成注册表。
+
+### 主题文件
+
+`themes/brand.yaml` 定义一套预设。未声明的 Token 从 `aurora-glass` 继承，局部声明的调色板整段替换基线。
+
+```yaml
+kind: preset
+name: brand-theme
+extends: aurora-glass
+meta:
+  label: 品牌主题
+  mode: light
+  aliases: [brand]
+tokens:
+  colors:
+    palette:
+      - solid: "#8e3484"
+        gradientStart: "#e66dd1"
+        gradientEnd: "#8e3484"
+        glow: "rgba(142, 52, 132, 0.3)"
+```
+
+`themes/brand-native.json` 定义原生主题。原生主题的 `native` 数据由 ECharts 合并，围栏的显式样式优先。
+
+```json
+{
+  "kind": "native",
+  "name": "brand-native",
+  "meta": { "aliases": ["brand-flat"] },
+  "tokens": {},
+  "native": { "color": ["#13528d", "#d9982e"] }
+}
+```
+
+名称和别名必须符合 `[a-z][a-z0-9-]*`。同一项目中的名称和别名必须唯一。保留名包括 `document`、`light`、`dark` 及全部内置主题名。预设的 `extends` 使用内置或项目预设的规范名。
+
+主题目录必须位于项目根目录内。引用使用以 `./` 开头的项目相对路径和 `/` 分隔符，基准是宿主构建的项目根目录。编译会拒绝路径穿越、指向源目录外的符号链接、循环继承以及自定义主题中的 `formatter`、`extraCssText` 和 HTML tooltip。附加 CSS 由内置预设管理。
+
+### 接入宿主构建
+
+在项目根目录执行以下命令。产物是一对 `chart-themes.mjs` 和 `chart-themes.d.mts`，后者供 TypeScript 检查导入类型。
+
+```bash
+pnpm exec markdown-echarts compile-themes --themes ./themes --out ./src/generated/chart-themes.mjs
+```
+
+`--project-root` 可指定其他根目录。可重复传入 `--markdown <文件>`，提前检查指定 Markdown 的 `echarts` 围栏。CLI 报告主题文件和字段路径，Markdown 围栏错误报告文件和行号，失败时返回非零退出码。
+
+以 Vite 项目为例，将编译命令放在 `tsc` 和 `vite build` 前。Webpack 项目把同一命令放在打包命令之前即可。
+
+```json
+{
+  "scripts": {
+    "build:themes": "markdown-echarts compile-themes --themes ./themes --out ./src/generated/chart-themes.mjs",
+    "build": "pnpm run build:themes && tsc -b && vite build"
+  }
+}
+```
+
+主题文件修改后，重新执行 `build:themes` 即可更新产物。
+
+### 两端导入同一产物
+
+Markdown 处理入口：
+
+```ts
+import MarkdownIt from "markdown-it";
+import { markdownItECharts } from "@tidaltolabs/markdown-echarts";
+import themeRegistry from "./generated/chart-themes.mjs";
+
+const markdown = new MarkdownIt().use(markdownItECharts, {
+  parse: { themeRegistry }
+});
+```
+
+浏览器渲染入口：
+
+```ts
+import { renderEChartsBlocks } from "@tidaltolabs/markdown-echarts/browser";
+import "@tidaltolabs/markdown-echarts/styles.css";
+import themeRegistry from "./generated/chart-themes.mjs";
+
+await renderEChartsBlocks(document, { themeRegistry });
+```
+
+围栏可以写 `theme: brand-theme`、`theme: brand` 或 `theme: ./themes/brand.yaml`。Markdown 侧会写入规范名 `brand-theme`，浏览器根据同一注册表查找完整主题数据。未注册的引用产生局部错误占位。
+
+宿主也可在 Node 构建脚本中调用 `compileThemes({ projectRoot, themeDir, outputFile, markdown })`，方法由 `@tidaltolabs/markdown-echarts/build` 导出。
 
 ## 数据来源与 dataset
 
@@ -158,25 +295,52 @@ markdown.use(markdownItECharts, {
 
 | `outputMode` | 结果 | 适用场景 |
 | --- | --- | --- |
-| `interactive` | 保留 ECharts 实例与响应式尺寸监听 | 网页交互预览 |
-| `inline-svg` | 冻结为内联 SVG | 打印与 PDF |
+| `interactive` | 默认交互 SVG，可选 Canvas，保留实例与尺寸监听 | 网页交互预览 |
+| `inline-svg` | 默认静态输出，冻结为内联 SVG | 打印与 PDF |
 | `svg-image` | 冻结为 SVG Data URL 图片 | 需要 `<img>` 语义的场景 |
+| `png-image` | 冻结为 PNG Data URL 图片 | 文档位图或宽幅静态图 |
 
-浏览器引擎会强制关闭全局与各系列动画，因此 Markdown 里的动画参数不会改变静态 SVG、快速预览、精确预览或 PDF 的结果。
+静态模式关闭全局与各系列动画，并等待本次绘制完成。交互模式采用 preset 的动效设置，显式关闭动画仍然有效。交互动效的延迟和时长限制为 0–5000 毫秒。
 
 ### 渲染选项
 
 | 选项 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `engine` | `EChartsEngine` | `defaultEChartsEngine` | 自定义引擎（测试或替换实现） |
-| `outputMode` | `EChartsOutputMode` | 引擎默认 | 见上表 |
-| `timeoutMs` | `number` | 无 | 单个图表的渲染超时 |
+| `canvasEngine` | `EChartsCanvasEngine` | 按需加载 | 自定义 Canvas 引擎，用于交互 Canvas 或 PNG |
+| `outputMode` | `EChartsOutputMode` | `inline-svg` | 见上表 |
+| `interactiveRenderer` | `svg` 或 `canvas` | `svg` | 交互模式的渲染器 |
+| `layoutMode` | `card` 或 `expanded` | 无 | 类目标签与网格的布局档位。PNG 的 `expanded` 档可据图表内容计算宽幅画布 |
+| `targetWidth` | `number` | 无 | 宿主给出的正逻辑像素宽度，配合 `layoutMode` 启用布局计算。PNG 也可单独用它指定逻辑宽度 |
+| `timeoutMs` | `number` | `5000` | 单图绘制和 PNG 编码各自的超时 |
 | `signal` | `AbortSignal` | 无 | 中止信号 |
-| `resolveTheme` | `(theme, element) => string \| object \| null \| undefined` | 无 | 把 `document`/`light`/`dark` 映射为实际主题 |
-| `concurrency` | `number` | `2` | `renderEChartsBlocks` 的并发上限，最小为 1 |
+| `themeRegistry` | `CompiledThemeRegistry` | 无 | 与 Markdown 侧共享的项目注册表 |
+| `resolveTheme` | `(theme, element) => string \| object \| null \| undefined` | 无 | 兜底覆盖引擎主题参数；内置主题名已自带主题，通常不需要 |
+| `concurrency` | `number` | 普通输出 `2`，PNG `1` | `renderEChartsBlocks` 的并发上限，最小为 1 |
 | `onError` | `(error, element, index) => void` | 无 | `renderEChartsBlocks` 的渲染失败回调 |
 
 返回值 `EChartsBlockRenderOutcome` 包含 `element`、`outputMode`、`success`、`durationMs`，以及可选的 `error` 与 `instance`。
+
+### 宿主选择静态输出或网页交互
+
+同一份围栏可用于两种宿主路径。文档预览传入静态模式，网页交互传入渲染器与逻辑宽度。重新渲染整个容器时先用 Markdown 生成新的占位节点，单个已有占位可调用 `renderEChartsBlock`。
+
+```ts
+await renderEChartsBlocks(documentPreview, {
+  outputMode: rasterizeCharts ? "png-image" : "inline-svg",
+  themeRegistry
+});
+
+await renderEChartsBlocks(webPreview, {
+  outputMode: "interactive",
+  interactiveRenderer: "canvas",
+  layoutMode: "card",
+  targetWidth: 640,
+  themeRegistry
+});
+```
+
+PNG 采样目标为 4×，以 0.5× 逐档降到至少 2×，最高 3200 万像素，编码后最多 8 MiB。超限或编码失败时，当前围栏显示错误，其他图表继续渲染。静态图片的 PNG Data URL 由库生成，围栏仍遵循相同的资源限制。
 
 ## 输出 PDF
 
@@ -262,10 +426,14 @@ markdown.use(markdownItECharts, {
 | `MarkdownItEChartsOptions` | `{ parse?: ParseEChartsFenceOptions; onError?: (error, context) => void }` |
 | `MarkdownItEChartsErrorContext` | `{ source: string; tokenIndex: number; environment: unknown }` |
 | `parseEChartsFence(source, options?)` | 解析并校验围栏，返回 `NormalizedEChartsFenceSpec` |
-| `ParseEChartsFenceOptions` | `{ maxSourceBytes?: number; securityLimits?: EChartsSecurityLimits }` |
+| `ParseEChartsFenceOptions` | `{ maxSourceBytes?: number; securityLimits?: EChartsSecurityLimits; themeRegistry?: CompiledThemeRegistry }` |
 | `defaultMaxEChartsFenceSourceBytes` | 默认源码上限（512 KiB） |
 | `echartsFenceSpecSchema` / `EChartsFenceSpec` | 围栏协议的 Zod 模式与类型 |
-| `echartsFenceThemeSchema` | 主题枚举模式 |
+| `echartsFenceThemeSchema` | 主题名语法模式（`[a-z][a-z0-9-]*`） |
+| `resolveTheme` / `assertKnownThemeName` / `listThemes` | 主题解析、名称校验与可用主题列表，可接收项目注册表 |
+| `resolveThemeReference` | 解析名称、别名或路径，返回规范名 |
+| `CompiledThemeRegistry` | 两端共享的生成注册表类型 |
+| `applyThemePreset` / `deriveThemeStats` / `runPipeline` | preset 变换管线入口、预分析与阶段框架 |
 | `NormalizedEChartsFenceSpec` | 规范化后的围栏（`option` 为纯 JSON） |
 | `ECHARTS_FENCE_VERSION` | 协议版本常量（`1`） |
 | `DEFAULT_ECHARTS_FENCE_HEIGHT` | 默认高度（`80mm`） |
@@ -289,8 +457,10 @@ markdown.use(markdownItECharts, {
 | `disposeEChartsBlocks(root)` / `disposeEChartsBlock(element)` | 释放实例 |
 | `RenderEChartsBlocksOptions` / `RenderEChartsBlockOptions` | 渲染选项 |
 | `EChartsBlockRenderOutcome` | 单个图表的渲染结果 |
-| `EChartsOutputMode` | `interactive` \| `inline-svg` \| `svg-image` |
+| `EChartsOutputMode` | `interactive` \| `inline-svg` \| `svg-image` \| `png-image` |
+| `EChartsInteractiveRenderer` | 交互 SVG 或 Canvas |
 | `EChartsEngine` / `defaultEChartsEngine` | 引擎接口与默认实现 |
+| `EChartsCanvasEngine` / `EChartsCanvasInstanceLike` | 自定义 Canvas 引擎与位图采样接口 |
 | `EChartsInstanceLike` | 引擎返回的实例最小接口 |
 | `freezeEChartsSvg(...)` | 把实例冻结为 SVG |
 | `cloneSafeEChartsSvg(...)` | 克隆并清洗 SVG |
@@ -303,8 +473,8 @@ markdown.use(markdownItECharts, {
 
 **配置里的函数或外部图片被拒绝。** 这是默认安全策略（`UNSAFE_OPTION`）。不要试图绕过它去执行 YAML 中的 JavaScript；如确需扩展能力，请在明确风险后扩展验证器。
 
-**想用自己的 ECharts 主题。** 用 `resolveTheme` 把围栏的 `document`、`light`、`dark` 映射为实际主题对象或已注册的主题名。
+**想用自己的 ECharts 主题。** 参照[自定义主题](#自定义主题)编译注册表，并把同一产物传入 Markdown 侧与浏览器侧。
 
-**打印或 PDF 里图表停在动画中间帧。** 不会出现：浏览器引擎强制关闭动画。但要确保在图表渲染完成之后再分页或调用 `page.pdf()`。
+**打印或 PDF 时如何等待图表就绪？** 使用静态输出模式，等待 `renderEChartsBlocks` 完成后再分页或调用 `page.pdf()`。
 
 **如何只解析不渲染。** 直接调用 `parseEChartsFence(source, options)`，它返回规范化后的纯数据配置，适合在服务端做校验或生成报告。

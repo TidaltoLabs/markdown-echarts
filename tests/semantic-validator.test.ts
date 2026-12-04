@@ -363,3 +363,143 @@ describe("ECharts 系列语义验证", () => {
     });
   });
 });
+
+describe("数据来源边界", () => {
+  it.each([
+    { source: [["A", 1]] },
+    { source: { name: ["A"], value: [1] } }
+  ])("认可有实际数据行的来源 %#", (dataset) => {
+    expect(validate({ dataset, series: [{ type: "bar" }] })).toMatchObject({
+      xAxis: {},
+      yAxis: {}
+    });
+  });
+
+  it.each([
+    { dataset: { source: [] }, series: [{ type: "bar" }] },
+    { dataset: [{ source: [["A", 1]] }], series: [{ type: "bar", datasetIndex: 2 }] },
+    { dataset: [{ transform: { type: "sort" }, fromDatasetIndex: 0 }], series: [{ type: "bar" }] },
+    { dataset: [{ transform: { type: "filter" }, fromDatasetIndex: -1 }], series: [{ type: "line" }] }
+  ])("拒绝空来源、缺失索引或无源转换 %#", (option) => {
+    expect(() => validate(option)).toThrow(/series\.0\.data 必须是非空数组/u);
+  });
+
+  it.each([0, undefined, 0.5])("沿合法索引或回退路径识别转换的上游数据 %#", (upstream) => {
+    const transform = {
+      transform: { type: "filter" },
+      ...(upstream === undefined ? {} : { fromDatasetIndex: upstream })
+    };
+    const option = {
+      dataset: [{ source: [["A", 1]] }, transform],
+      series: [{ type: "scatter", datasetIndex: 1 }]
+    };
+    expect(validate(option)).toMatchObject({ xAxis: {}, yAxis: {} });
+  });
+
+  it.each(["pie", "radar", "gauge"])("允许 %s 通过 dataset 提供数据", (type) => {
+    const option = {
+      dataset: { source: [["A", 1]] },
+      radar: [{}, { indicator: [{ name: "A" }] }],
+      series: [{ type }]
+    };
+    expect(validate(option).series).toEqual(option.series);
+  });
+
+  it("分数 datasetIndex 回退到首个来源", () => {
+    const series = [{ type: "line", datasetIndex: 1.5 }];
+    expect(validate({ dataset: { source: [1] }, series }).series).toEqual(series);
+  });
+
+  it("保留对象形式的数据，直接元组校验仅检查数组形式", () => {
+    const series = [{ type: "scatter", data: { value: [1, 2] } }];
+    expect(validate({ series }).series).toEqual(series);
+  });
+
+  it("独立语义校验跳过缺失系列和无法识别的条目", () => {
+    const emptyOption = { title: { text: "图表" } };
+    const unknownOption = { series: [null, {}, { type: "unknown" }] };
+    expect(validateAndApplyEChartsOptionDefaults(emptyOption)).toBe(emptyOption);
+    expect(validateAndApplyEChartsOptionDefaults(unknownOption)).toBe(unknownOption);
+  });
+});
+
+describe("坐标系、数值与层级边界", () => {
+  it("接收完整极坐标和日历散点坐标系", () => {
+    const polar = { type: "line", coordinateSystem: "polar", data: [1] };
+    const calendar = {
+      type: "scatter", coordinateSystem: "calendar", data: [["2026-12-01", 2]]
+    };
+    const option = { polar: {}, angleAxis: {}, radiusAxis: {}, calendar: {}, series: [polar, calendar] };
+    expect(validate(option)).toEqual(option);
+  });
+
+  it("拒绝热力图使用未支持的坐标系", () => {
+    expect(() => validate({
+      series: [{ type: "heatmap", coordinateSystem: "polar", data: [[1, 2, 3]] }]
+    })).toThrow(/coordinateSystem 暂不支持 polar/u);
+  });
+
+  it("折线报告未支持的坐标系名称", () => {
+    expect(() => validate({
+      series: [{ type: "line", coordinateSystem: "calendar", data: [1] }]
+    })).toThrow(/option\.series\.0\.coordinateSystem 暂不支持 calendar/u);
+  });
+
+  it("饼图接受有限数值，独立语义入口报告非有限值的位置", () => {
+    expect(validate({ series: [{ type: "pie", data: [0, { value: 2 }] }] }).series)
+      .toEqual([{ type: "pie", data: [0, { value: 2 }] }]);
+    expect(() => validateAndApplyEChartsOptionDefaults({
+      series: [{ type: "pie", data: [Infinity] }]
+    })).toThrow(/data\.0\.value 必须是有限数值/u);
+  });
+
+  it.each([
+    [[], /data 必须是非空层级节点数组/u],
+    [[null], /data\.0 必须是层级节点对象/u],
+    [[{ value: [] }], /data\.0\.value 必须是有限数值/u],
+    [[{ value: ["2"] }], /data\.0\.value 必须是有限数值/u]
+  ] as const)("拒绝无效层级数据 %#", (data, message) => {
+    expect(() => validate({ series: [{ type: "treemap", data }] })).toThrow(message);
+  });
+
+  it("层级叶节点接受非空数组形式的有限数值", () => {
+    const series = [{ type: "sunburst", data: [{ value: [1, 2] }] }];
+    expect(validate({ series }).series).toEqual(series);
+  });
+});
+
+describe("关系系列边界", () => {
+  it("按名称、标识、数值和索引解析端点", () => {
+    const series = [{
+      type: "graph",
+      coordinateSystem: "none",
+      layout: "circular",
+      nodes: [{ id: "a" }, { id: 9, name: 10 }, "C", 15],
+      edges: [{ source: "a", target: 0 }, { source: 9, target: 10 }, { source: "C", target: 15 }]
+    }];
+    expect(validate({ series }).series).toEqual(series);
+  });
+
+  it.each([null, [], false])("拒绝无效的关系节点 %#", (node) => {
+    expect(() => validate({ series: [{ type: "graph", nodes: [node] }] }))
+      .toThrow(/nodes\.0 必须是节点对象/u);
+  });
+
+  it.each([null, 0.5, -1, 1])("拒绝无效的关系边起点 %#", (source) => {
+    expect(() => validate({
+      series: [{ type: "graph", data: ["A"], links: [{ source, target: "A" }] }]
+    })).toThrow(/links\.0\.source 必须引用已存在的节点/u);
+  });
+
+  it("拒绝非对象关系边和缺少关系边的桑基图", () => {
+    expect(() => validate({ series: [{ type: "graph", data: ["A"], links: [1] }] }))
+      .toThrow(/links\.0 必须是关系边对象/u);
+    expect(() => validate({ series: [{ type: "sankey", data: ["A"] }] }))
+      .toThrow(/links 必须是非空关系边数组/u);
+  });
+
+  it.each(["graph", "sankey", "chord"])("拒绝 %s 的不支持坐标系", (type) => {
+    expect(() => validate({ series: [{ type, coordinateSystem: "polar" }] }))
+      .toThrow(/coordinateSystem 暂不支持 polar/u);
+  });
+});

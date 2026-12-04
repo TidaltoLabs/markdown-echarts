@@ -28,7 +28,8 @@ export const defaultEChartsSecurityLimits: EChartsSecurityLimits = {
   maxGraphEdges: 10_000
 };
 
-const forbiddenPropertyNames = new Set([
+/** @internal 供主题校验复用，避免两套安全策略漂移 */
+export const forbiddenPropertyNames = new Set([
   "__proto__",
   "prototype",
   "constructor",
@@ -41,7 +42,8 @@ const forbiddenPropertyNames = new Set([
   "sublink"
 ]);
 
-const allowedTopLevelOptionKeys = new Set([
+/** @internal 供 preset 管线的注入键白名单断言复用 */
+export const allowedTopLevelOptionKeys = new Set([
   "aria",
   "animation",
   "animationDelay",
@@ -81,7 +83,8 @@ const allowedToolboxFeatures = new Set([
   "saveAsImage"
 ]);
 
-const unsafeStringPattern =
+/** @internal 供主题校验复用，避免两套安全策略漂移 */
+export const unsafeStringPattern =
   /^(?:javascript|file|https?):|^\/\/|^data:|url\s*\(|image:\/\//iu;
 
 interface TraversalState {

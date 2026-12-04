@@ -41,6 +41,35 @@ option:
     );
   });
 
+  it("原围栏规则缺失时交给 renderer.renderToken", () => {
+    const markdown = new MarkdownIt();
+    delete markdown.renderer.rules.fence;
+    markdown.use(markdownItECharts);
+    const renderToken = vi.spyOn(markdown.renderer, "renderToken");
+
+    markdown.render("```text\n原始围栏\n```");
+
+    expect(renderToken).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [new Error("读取限制失败"), "读取限制失败"],
+    [null, "未知错误"]
+  ])("将宿主解析选项的异常呈现为局部错误 %#", (cause, message) => {
+    const onError = vi.fn();
+    const markdown = new MarkdownIt().use(markdownItECharts, {
+      onError,
+      parse: { get maxSourceBytes() { throw cause; } }
+    });
+
+    expect(markdown.render("```echarts\noption: {}\n```"))
+      .toContain(`ECharts 图表配置无效：${message}`);
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "INVALID_YAML", cause }),
+      expect.any(Object)
+    );
+  });
+
   it("错误配置产生安全错误节点并通知宿主", () => {
     const onError = vi.fn();
     const markdown = new MarkdownIt().use(markdownItECharts, {

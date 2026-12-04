@@ -1,0 +1,8 @@
+{
+  "kind": "native",
+  "name": "brand-native",
+  "tokens": {},
+  "native": {
+    "color": ["#13528d"]
+  }
+}

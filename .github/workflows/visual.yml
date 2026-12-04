@@ -1,0 +1,34 @@
+name: Browser visual test
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  chromium:
+    name: Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.0-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run test:visual
+      - name: Upload screenshot differences and traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: chromium-visual-diagnostics
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore

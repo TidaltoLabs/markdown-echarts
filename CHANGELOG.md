@@ -15,9 +15,37 @@ updated: 2026-12-04
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
 ### 新增
 
-- 主题体系（Theme Token 契约、内置主题、自定义主题）与渲染控制能力，见 [[ROADMAP]] 的 M01–M03。
+- M03 宿主可通过 `outputMode: "png-image"` 输出静态 PNG，宽幅模式根据像素预算调整采样倍率。
+- M03 网页可用 `interactiveRenderer: "canvas"` 选择交互 Canvas。宿主可用 `layoutMode` 与 `targetWidth` 调整类目标签换行、倾斜和网格留白。
+- 随本次统一发布交付 M01 的 36 个官方主题、三套预设与主题 Token API，以及 M02 的 JSON/YAML 自定义主题、预设继承、别名和项目路径引用。宿主可使用 `markdown-echarts compile-themes` 生成两端共享的注册表。
+
+### 变更
+
+- M03 交互 SVG 可按预设主题启用动效，静态 SVG 在绘制完成后冻结并优先使用主题的导出底色。围栏中的显式底色优先。
+
+## [0.3.0] - 2026-12-04
+
+### 新增
+
+- M02 自定义主题支持 JSON 和 YAML，预设可继承内置或项目预设。围栏可通过主题名称、别名或项目相对路径引用。
+- M02 提供 `markdown-echarts compile-themes` 和 Node 构建 API，为 Markdown 解析与浏览器渲染生成同一份带类型的注册表。可在构建时预检指定 Markdown 文件。
+
+## [0.2.0] - 2026-12-04
+
+### 新增
+
+- 内置主题：官方 36 个主题（纯数据直通引擎，官方 `dark.js` 以 `dark-classic` 提供）与三套自研预设 `aurora-glass` / `midnight-glass` / `editorial`（经变换管线注入渐变、发光、圆角与安全 tooltip）。围栏 `theme` 写名称即生效，无需宿主配置 `resolveTheme`。见 [[D3-theme-dual-channel]]、[[A1-theme-token-contract]]。
+- 主题 API：`resolveTheme`、`assertKnownThemeName`、`listThemes`、`applyThemePreset`、`deriveThemeStats` 与可插拔阶段框架 `runPipeline`。
+- 未知主题名在解析期报 `UNKNOWN_THEME`，错误消息列出可用主题及中文名；该围栏变成局部错误占位，不影响其他图表。
+
+### 变更
+
+- 围栏 `theme` 字段从 `document | light | dark` 枚举放宽为名称语法 `[a-z][a-z0-9-]*`；三个语义名的行为保持不变。
+- `theme: dark` 仍指向 ECharts 核心内置 tokens 版主题，不改变 0.1.0 行为。
 
 ---
 

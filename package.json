@@ -1,6 +1,6 @@
 {
   "name": "@tidaltolabs/markdown-echarts",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "description": "为 Markdown 增加安全、可验证的 ECharts YAML 围栏，并在浏览器中渲染为 SVG",
   "license": "Apache-2.0",
   "author": "TidaltoLabs",
@@ -24,6 +24,9 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "bin": {
+    "markdown-echarts": "./dist/build/bin.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -32,6 +35,12 @@
     "./browser": {
       "types": "./dist/browser.d.ts",
       "import": "./dist/browser.js"
+    },
+    "./build": {
+      "node": {
+        "types": "./dist/build/index.d.ts",
+        "import": "./dist/build/index.js"
+      }
     },
     "./styles.css": {
       "default": "./styles/echarts.css"
@@ -53,6 +62,10 @@
     "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:visual": "pnpm run build && node dist/build/bin.js compile-themes --project-root tests/visual/fixture --themes themes --out generated/chart-themes.mjs && playwright test",
+    "verify": "pnpm run typecheck && pnpm run test:coverage && pnpm run build",
+    "extract:themes": "node src/theme/official/extract.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit --pretty false"
   },
   "dependencies": {
@@ -64,11 +77,15 @@
     "markdown-it": "^14.3.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.0",
     "@types/markdown-it": "^14.1.2",
+    "@types/node": "^22.0.0",
+    "@vitest/coverage-v8": "^4.1.12",
     "echarts": "6.1.0",
     "happy-dom": "20.11.1",
     "markdown-it": "^14.3.0",
     "typescript": "^5.9.3",
+    "vite": "8.4.1",
     "vitest": "^4.1.10"
   }
 }

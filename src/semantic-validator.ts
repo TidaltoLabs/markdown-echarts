@@ -362,11 +362,7 @@ function validateHierarchyNodes(
     path: `option.series.${context.seriesIndex}.data.${index}`
   }));
 
-  while (pending.length > 0) {
-    const current = pending.pop();
-    if (!current) {
-      continue;
-    }
+  for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
     if (!isObject(current.node)) {
       fail(current.path, "必须是层级节点对象");
     }
@@ -462,13 +458,11 @@ function relationEdges(
   return { values: [], key: "links" };
 }
 
-function nodeIdentifiers(node: JsonValue, index: number) {
+/** 收集已通过关系节点类型校验的节点标识和位置索引。 */
+function nodeIdentifiers(node: JsonObject | string | number, index: number) {
   const identifiers = new Set<string>([`#${index}`]);
   if (typeof node === "string" || typeof node === "number") {
     identifiers.add(String(node));
-    return identifiers;
-  }
-  if (!isObject(node)) {
     return identifiers;
   }
   if (

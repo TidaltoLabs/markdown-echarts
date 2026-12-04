@@ -1,0 +1,41 @@
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  visual:
+    name: Visual regression
+    uses: ./.github/workflows/visual.yml
+
+  package:
+    name: Verify and pack release
+    needs: visual
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+      - name: Check release version and extract notes
+        run: node .github/scripts/release-check.mjs "$GITHUB_REF_NAME" "$RUNNER_TEMP/release-notes.md"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run verify
+      - name: Pack and smoke test the npm tarball
+        run: |
+          pnpm pack --out "$RUNNER_TEMP/markdown-echarts.tgz"
+          node .github/scripts/check-tarball.mjs "$RUNNER_TEMP/markdown-echarts.tgz"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: markdown-echarts-${{ github.ref_name }}
+          path: |
+            ${{ runner.temp }}/markdown-echarts.tgz
+            ${{ runner.temp }}/release-notes.md
+          if-no-files-found: error

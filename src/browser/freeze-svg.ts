@@ -1,6 +1,5 @@
 import { echartsDomContract } from "../dom-contract.js";
 import { cloneSafeEChartsSvg } from "./resource-policy.js";
-import type { EChartsOutputMode } from "./types.js";
 
 function svgDataUrl(serialized: string) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(serialized)}`;
@@ -9,7 +8,7 @@ function svgDataUrl(serialized: string) {
 export function freezeEChartsSvg(
   host: HTMLElement,
   source: SVGSVGElement,
-  outputMode: Exclude<EChartsOutputMode, "interactive">,
+  outputMode: "inline-svg" | "svg-image",
   label: string
 ) {
   const svg = cloneSafeEChartsSvg(source);
