@@ -1,0 +1,310 @@
+# 使用指南
+
+本文覆盖从安装到产出 PDF 的完整流程、字段与错误码参考，以及宿主的常见集成问题。
+语法与系列规则的速查见 [README](../README.md)。
+
+## 目录
+
+- [安装与同伴依赖](#安装与同伴依赖)
+- [完整流程](#完整流程)
+- [围栏字段详解](#围栏字段详解)
+- [数据来源与 dataset](#数据来源与-dataset)
+- [错误处理](#错误处理)
+- [浏览器渲染](#浏览器渲染)
+- [输出 PDF](#输出-pdf)
+- [宿主的 HTML 过滤](#宿主的-html-过滤)
+- [安全边界与自定义限制](#安全边界与自定义限制)
+- [扩展系列验证](#扩展系列验证)
+- [API 参考](#api-参考)
+- [常见问题](#常见问题)
+
+## 安装与同伴依赖
+
+```bash
+npm install @tidaltolabs/markdown-echarts echarts markdown-it
+```
+
+| 包 | 角色 | 版本要求 |
+| --- | --- | --- |
+| `@tidaltolabs/markdown-echarts` | 本包 | `^0.1.0` |
+| `echarts` | 同伴依赖，浏览器运行时使用 | `^6.1.0` |
+| `markdown-it` | 同伴依赖，围栏插件的类型与渲染 | `^14.3.0` |
+
+同伴依赖由宿主安装，本包不打包它们，这样宿主可以与自己的图表、Markdown 管线共用同一份实例。要求 Node.js 22 或更高版本。
+
+本包提供三个入口：
+
+| 入口 | 内容 |
+| --- | --- |
+| `@tidaltolabs/markdown-echarts` | Markdown 侧：围栏插件、解析、安全与语义校验 |
+| `@tidaltolabs/markdown-echarts/browser` | 浏览器侧：渲染、SVG 冻结与释放 |
+| `@tidaltolabs/markdown-echarts/styles.css` | 图表、标题与错误占位样式 |
+
+## 完整流程
+
+### 第一步：Markdown 侧生成安全 HTML
+
+```ts
+import MarkdownIt from "markdown-it";
+import { markdownItECharts } from "@tidaltolabs/markdown-echarts";
+
+const markdown = new MarkdownIt().use(markdownItECharts);
+const html = markdown.render(source);
+```
+
+插件只接管语言为 `echarts` 的围栏，其他围栏保持 markdown-it 的默认渲染。合法的围栏会输出一个待渲染的占位结构：
+
+```html
+<figure class="md-echarts" data-echarts-pending="true" data-echarts-protocol="1">
+  <div class="md-echarts-host" role="img" aria-label="年度收入"></div>
+  <pre class="md-echarts-definition" hidden="hidden">{...}</pre>
+  <figcaption>年度收入</figcaption>
+</figure>
+```
+
+`pre.md-echarts-definition` 里是已通过安全与语义校验的规范化配置（纯 JSON），浏览器运行时只消费它，不会再解析 YAML。
+
+### 第二步：浏览器侧渲染
+
+```ts
+import { renderEChartsBlocks } from "@tidaltolabs/markdown-echarts/browser";
+import "@tidaltolabs/markdown-echarts/styles.css";
+
+const outcomes = await renderEChartsBlocks(document, {
+  outputMode: "inline-svg",
+  concurrency: 2,
+  timeoutMs: 5000
+});
+```
+
+`renderEChartsBlocks` 会找出所有仍带 `data-echarts-pending` 的 `figure.md-echarts`，按并发上限逐个渲染，并返回与 DOM 顺序一致的结果数组。
+
+### 第三步：释放
+
+```ts
+import { disposeEChartsBlocks } from "@tidaltolabs/markdown-echarts/browser";
+
+disposeEChartsBlocks(document);
+```
+
+页面卸载或重新渲染前释放实例，避免 ECharts 持有 DOM 引用。
+
+## 围栏字段详解
+
+围栏内容必须是 YAML，并且是一个**严格**的对象：出现未定义的字段会报 `INVALID_PROTOCOL`。
+
+| 字段 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `version` | `1` | `1` | 围栏协议版本，当前只支持 `1` |
+| `height` | CSS 长度 | `80mm` | 大于零的 `mm`、`cm`、`in` 或 `px` |
+| `aspectRatio` | 正数（≤ 10） | 无 | 与 `height` 二选一；指定后不再补默认高度 |
+| `theme` | `document`、`light`、`dark` | `document` | ECharts 主题，宿主可通过 `resolveTheme` 映射为实际主题对象 |
+| `caption` | 字符串（1～500 字符） | 无 | 图表标题说明，渲染为 `figcaption` |
+| `option` | 对象 | 必填 | 经过安全与语义校验的 ECharts 配置 |
+
+YAML 层面还有三条硬性限制：不允许锚点、别名和显式标签（分别对应 `YAML_ANCHOR_NOT_ALLOWED`、`YAML_ALIAS_NOT_ALLOWED`、`YAML_TAG_NOT_ALLOWED`）。单份围栏源码默认不超过 512 KiB（`SOURCE_TOO_LARGE`）。
+
+## 数据来源与 dataset
+
+每个系列必须从以下任一位置获得有效数据：
+
+- 非空的 `series[].data`；
+- 非空的 `dataset.source`；
+- 引用了具有有效上游数据源的内置 `filter` 或 `sort` transform。
+
+只有表头的二维数组、所有列均为空的对象以及空数组都不算有效数据。使用 `dataset` 时保留 ECharts 的默认维度映射，也可以用 `series.encode` 显式声明。
+
+## 错误处理
+
+配置错误不会中断整篇 Markdown。出错围栏会渲染为局部错误占位：
+
+```html
+<div class="md-echarts-error" role="alert">ECharts 图表配置无效：option.series.0.data 必须是非空数组</div>
+```
+
+宿主可以通过 `onError` 收集结构化错误：
+
+```ts
+import { markdownItECharts } from "@tidaltolabs/markdown-echarts";
+
+markdown.use(markdownItECharts, {
+  onError(error, context) {
+    console.warn(error.code, error.message, context.tokenIndex);
+  }
+});
+```
+
+`context` 包含 `source`（围栏原文）、`tokenIndex`（token 序号）与 `environment`（markdown-it 环境对象）。
+
+### 错误码
+
+| 错误码 | 触发条件 |
+| --- | --- |
+| `SOURCE_TOO_LARGE` | 围栏源码超过 `maxSourceBytes` |
+| `INVALID_YAML` | YAML 语法错误或包含无法识别的节点 |
+| `YAML_ALIAS_NOT_ALLOWED` | 使用了 YAML 别名 |
+| `YAML_ANCHOR_NOT_ALLOWED` | 使用了 YAML 锚点 |
+| `YAML_TAG_NOT_ALLOWED` | 使用了显式标签 |
+| `INVALID_PROTOCOL` | 字段不符合协议（缺 `option`、类型错误、出现未知字段等） |
+| `INVALID_OPTION` | ECharts 配置结构不合法 |
+| `UNSAFE_OPTION` | 命中安全策略（函数、外部资源、HTML formatter、原型污染属性等） |
+| `LIMIT_EXCEEDED` | 超过节点数、深度、字符串、数组、系列、层级节点或关系边上限 |
+
+所有错误都是 `EChartsFenceError` 实例，带 `code` 与可读消息（消息包含配置路径，便于定位）。
+
+## 浏览器渲染
+
+### 输出模式
+
+| `outputMode` | 结果 | 适用场景 |
+| --- | --- | --- |
+| `interactive` | 保留 ECharts 实例与响应式尺寸监听 | 网页交互预览 |
+| `inline-svg` | 冻结为内联 SVG | 打印与 PDF |
+| `svg-image` | 冻结为 SVG Data URL 图片 | 需要 `<img>` 语义的场景 |
+
+浏览器引擎会强制关闭全局与各系列动画，因此 Markdown 里的动画参数不会改变静态 SVG、快速预览、精确预览或 PDF 的结果。
+
+### 渲染选项
+
+| 选项 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `engine` | `EChartsEngine` | `defaultEChartsEngine` | 自定义引擎（测试或替换实现） |
+| `outputMode` | `EChartsOutputMode` | 引擎默认 | 见上表 |
+| `timeoutMs` | `number` | 无 | 单个图表的渲染超时 |
+| `signal` | `AbortSignal` | 无 | 中止信号 |
+| `resolveTheme` | `(theme, element) => string \| object \| null \| undefined` | 无 | 把 `document`/`light`/`dark` 映射为实际主题 |
+| `concurrency` | `number` | `2` | `renderEChartsBlocks` 的并发上限，最小为 1 |
+| `onError` | `(error, element, index) => void` | 无 | `renderEChartsBlocks` 的渲染失败回调 |
+
+返回值 `EChartsBlockRenderOutcome` 包含 `element`、`outputMode`、`success`、`durationMs`，以及可选的 `error` 与 `instance`。
+
+## 输出 PDF
+
+推荐流程：
+
+1. 用 `outputMode: "inline-svg"` 渲染全部图表；
+2. 等待所有图表、字体与图片完成（`renderEChartsBlocks` 返回的 Promise 即可覆盖图表部分）；
+3. 再开始分页或调用 Chromium 的 `page.pdf()`。
+
+不要在图表渲染完成前分页，否则页面上可能残留未渲染的占位。
+
+## 宿主的 HTML 过滤
+
+如果宿主还会对生成的 HTML 做安全过滤，需要放行以下结构，否则浏览器运行时找不到占位：
+
+- 元素：`figure`、`figcaption`、`div`、`pre`；
+- 类名：`md-echarts`、`md-echarts-host`、`md-echarts-definition`、`md-echarts-error`；
+- 属性：`data-echarts-pending`、`data-echarts-protocol`、`hidden`、`role`、`aria-label`。
+
+这些常量都从 `echartsDomContract` 导出，宿主可以直接引用而不用硬编码字符串。
+
+## 安全边界与自定义限制
+
+默认策略拒绝：
+
+- `custom` 系列与 `renderItem`；
+- JavaScript、HTTP、文件与 Data URL 外部资源；
+- HTML formatter；
+- 原型污染属性（`__proto__`、`prototype`、`constructor` 等）；
+- 未允许的 toolbox 功能；
+- 非内置数据转换；
+- 超过各项上限的配置。
+
+默认上限（`defaultEChartsSecurityLimits`）：
+
+| 限制 | 默认值 |
+| --- | --- |
+| `maxDepth` | 32 |
+| `maxNodes` | 50000 |
+| `maxObjectKeys` | 1000 |
+| `maxArrayLength` | 20000 |
+| `maxStringLength` | 100000 |
+| `maxSeries` | 32 |
+| `maxHierarchyNodes` | 5000 |
+| `maxGraphNodes` | 5000 |
+| `maxGraphEdges` | 10000 |
+
+宿主可以在明确风险后收紧或放宽：
+
+```ts
+import {
+  markdownItECharts,
+  defaultEChartsSecurityLimits
+} from "@tidaltolabs/markdown-echarts";
+
+markdown.use(markdownItECharts, {
+  parse: {
+    maxSourceBytes: 256 * 1024,
+    securityLimits: {
+      ...defaultEChartsSecurityLimits,
+      maxSeries: 8
+    }
+  }
+});
+```
+
+## 扩展系列验证
+
+各系列规则注册在 `echartsSeriesValidators`（`ReadonlyMap<SupportedEChartsSeriesType, EChartsSeriesValidator>`）。新增图形需要同步：
+
+1. 将系列类型加入 `supportedEChartsSeriesTypes`；
+2. 在浏览器引擎中注册对应 ECharts Chart；
+3. 注册该系列的语义验证器；
+4. 增加有效、缺少数据、错误数据结构和真实 SVG 渲染测试。
+
+## API 参考
+
+### `@tidaltolabs/markdown-echarts`（Markdown 侧）
+
+| 符号 | 说明 |
+| --- | --- |
+| `markdownItECharts(markdown, options?)` | markdown-it 插件；`options` 为 `MarkdownItEChartsOptions` |
+| `MarkdownItEChartsOptions` | `{ parse?: ParseEChartsFenceOptions; onError?: (error, context) => void }` |
+| `MarkdownItEChartsErrorContext` | `{ source: string; tokenIndex: number; environment: unknown }` |
+| `parseEChartsFence(source, options?)` | 解析并校验围栏，返回 `NormalizedEChartsFenceSpec` |
+| `ParseEChartsFenceOptions` | `{ maxSourceBytes?: number; securityLimits?: EChartsSecurityLimits }` |
+| `defaultMaxEChartsFenceSourceBytes` | 默认源码上限（512 KiB） |
+| `echartsFenceSpecSchema` / `EChartsFenceSpec` | 围栏协议的 Zod 模式与类型 |
+| `echartsFenceThemeSchema` | 主题枚举模式 |
+| `NormalizedEChartsFenceSpec` | 规范化后的围栏（`option` 为纯 JSON） |
+| `ECHARTS_FENCE_VERSION` | 协议版本常量（`1`） |
+| `DEFAULT_ECHARTS_FENCE_HEIGHT` | 默认高度（`80mm`） |
+| `supportedEChartsSeriesTypes` / `SupportedEChartsSeriesType` | 支持的系列类型 |
+| `echartsFenceErrorCodes` / `EChartsFenceErrorCode` | 错误码列表与类型 |
+| `EChartsFenceError` | 错误类（`code`、`message`） |
+| `normalizeAndValidateEChartsOption(option, limits)` | 安全归一化与校验 |
+| `validateAndApplyEChartsOptionDefaults(option)` | 系列语义校验与默认值补齐 |
+| `echartsSeriesValidators` | 系列验证器注册表 |
+| `EChartsSeriesValidator` / `EChartsSeriesValidationContext` | 验证器类型与上下文 |
+| `EChartsSecurityLimits` / `defaultEChartsSecurityLimits` | 安全上限类型与默认值 |
+| `echartsDomContract` | DOM 协议常量（类名与属性名） |
+| `JsonPrimitive` / `JsonValue` | 纯 JSON 类型 |
+
+### `@tidaltolabs/markdown-echarts/browser`（浏览器侧）
+
+| 符号 | 说明 |
+| --- | --- |
+| `renderEChartsBlocks(root, options?)` | 渲染全部待处理占位，返回 `EChartsBlockRenderOutcome[]` |
+| `renderEChartsBlock(element, options?)` | 渲染单个占位 |
+| `disposeEChartsBlocks(root)` / `disposeEChartsBlock(element)` | 释放实例 |
+| `RenderEChartsBlocksOptions` / `RenderEChartsBlockOptions` | 渲染选项 |
+| `EChartsBlockRenderOutcome` | 单个图表的渲染结果 |
+| `EChartsOutputMode` | `interactive` \| `inline-svg` \| `svg-image` |
+| `EChartsEngine` / `defaultEChartsEngine` | 引擎接口与默认实现 |
+| `EChartsInstanceLike` | 引擎返回的实例最小接口 |
+| `freezeEChartsSvg(...)` | 把实例冻结为 SVG |
+| `cloneSafeEChartsSvg(...)` | 克隆并清洗 SVG |
+
+## 常见问题
+
+**图表区域是空白的。** 确认三件事：引入了 `@tidaltolabs/markdown-echarts/styles.css`；调用了 `renderEChartsBlocks`；宿主的安全过滤没有删掉 `figure.md-echarts` 及其 `data-echarts-*` 属性。
+
+**提示找不到待渲染的图表。** `renderEChartsBlocks` 只处理带 `data-echarts-pending` 的占位，已经渲染过的不会重复处理。
+
+**配置里的函数或外部图片被拒绝。** 这是默认安全策略（`UNSAFE_OPTION`）。不要试图绕过它去执行 YAML 中的 JavaScript；如确需扩展能力，请在明确风险后扩展验证器。
+
+**想用自己的 ECharts 主题。** 用 `resolveTheme` 把围栏的 `document`、`light`、`dark` 映射为实际主题对象或已注册的主题名。
+
+**打印或 PDF 里图表停在动画中间帧。** 不会出现：浏览器引擎强制关闭动画。但要确保在图表渲染完成之后再分页或调用 `page.pdf()`。
+
+**如何只解析不渲染。** 直接调用 `parseEChartsFence(source, options)`，它返回规范化后的纯数据配置，适合在服务端做校验或生成报告。
