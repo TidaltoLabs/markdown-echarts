@@ -2,7 +2,7 @@
 title: markdown-echarts 路线图
 type: roadmap
 status: active
-updated: 2026-12-05
+updated: 2026-12-06
 related:
   - "[[AGENTS]]"
   - "[[CHANGELOG]]"
@@ -23,7 +23,7 @@ related:
 | **M01** | `0.2.z` | 内置主题 | ✅ 已验收（`0.2.0`） | 前置调研与本地验收完成，见 [[M01-builtin-themes]] |
 | **M02** | `0.3.z` | 自定义主题 | ✅ 已验收（`0.3.0`） | 分支推送和 PR 的 GitHub CI 均通过。独立安装和 MorphDoc 宿主演练见 [[M02-custom-themes]] §九 |
 | **M03** | `0.4.z` | 渲染控制 | ✅ 已验收（`0.4.0`） | 分支推送和 PR 的 GitHub CI 均通过。Chromium、独立安装与 MorphDoc 记录见 [[M03-render-control]] §九 |
-| **M04** | `0.5.z` | 严格派生统计契约 | ✅ 包级验收通过（`0.5.0`） | 以 [[M03-public-layout-042]] 正式版为基线，见 [[M04-strict-theme-stats]] |
+| **M04** | `0.5.z` | 严格派生统计契约 | ✅ `0.5.0` 已验收，`0.5.1` 边距维护 | 见 [[M04-strict-theme-stats]] |
 | — | `1.0.0` | 首个可用版 | ⏳ | — |
 
 状态图例：⏳ 待开工 / 🔄 进行中 / ✅ 已验收 / ⛔ 阻塞
@@ -116,3 +116,4 @@ related:
 | 2026-12-05 | 用户确认 M03 维护迭代验收，同步正式版本段并归档 npm 压缩包。pnpm 与 npm 独立安装、TypeScript 和 Chromium 冒烟验证均通过。见 [[M03-chart-layout-041]]、[[CHANGELOG]] | `0.4.1` |
 | 2026-12-05 | 用户确认公共布局 API 与展开态增强验收，同步正式版本段。包级门禁、Linux Chromium 截图回归和独立 npm 安装验证通过。见 [[M03-public-layout-042]]、[[CHANGELOG]] | `0.4.2` |
 | 2026-12-05 | 用户确认严格派生统计包级验收，归档四项必填只读字段、运行期拒绝与迁移方式。分页适配器、大数据前端及 MorphDoc `0.7.0` 另按宿主门禁接入。见 [[M04-strict-theme-stats]]、[[CHANGELOG]] | `0.5.0` |
+| 2026-12-06 | M04 维护迭代为可见标题与图例保护网格边距，支持逻辑高度和有单位的边距。MorphDoc 对应补丁版本为 `0.7.1`。见 [[M04-strict-theme-stats]] §十、[[CHANGELOG]] | `0.5.1` |

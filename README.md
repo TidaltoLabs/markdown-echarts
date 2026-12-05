@@ -403,7 +403,7 @@ const dimensions = computeExpandedChartDimensions(deriveThemeStats(validatedOpti
 const sampling = planPngSampling(dimensions);
 const option = prepareInteractiveChartOption(validatedOption, {
   theme: "aurora-glass",
-  layout: { mode: "expanded", width: sampling.width, fontFamily: "PingFang SC, sans-serif" }
+  layout: { mode: "expanded", width: sampling.width, height: sampling.height, fontFamily: "PingFang SC, sans-serif" }
 });
 ```
 
@@ -416,6 +416,8 @@ const option = prepareInteractiveChartOption(validatedOption, {
 `disableAnimationOnExpanded: false` 可保留对应的原有行为。预设的
 `autoBarLabels: "all-bars"` 可为柱折图补柱形标签，并复用预设的错层保护。
 `applyChartLayout` 也可单独用于主题处理后的最终布局。
+
+可以传入 `layout.height` 指定画布逻辑高度。百分比网格边距以此换算，省略时按紧凑态 320 像素或展开态 680 像素估算。顶部标题与图例、底部图例需要留白时，布局会抬高过小的垂直边距，并保留足够的百分比或像素字符串。
 
 从 `0.5.0` 起，显式接收 `ThemeStats` 的入口要求完整统计。请从已校验的原始 option 调用 `deriveThemeStats`，供主题、布局和尺寸计算复用。 [迁移指南](docs/USAGE.md#themestats-迁移)
 

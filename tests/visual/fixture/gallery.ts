@@ -161,6 +161,13 @@ if (query.get("scenario") === "compatibility") {
   source = flowFences();
 } else if (query.get("scenario") === "hierarchy-and-scatter") {
   source = hierarchyAndScatterFences();
+} else if (scenario === "bottom-margin") {
+  source = ["10%", "24%"].map(bottom => seriesFence("aurora-glass", bottom, `  grid: { bottom: "${bottom}" }
+  legend: { bottom: 8 }
+  xAxis: { type: category, data: [North, Central, South] }
+  yAxis: { type: value, max: 100 }
+  series:
+    - { type: bar, name: Revenue, data: [24, 51, 36] }`)).join("");
 } else if (scenario === "wide-horizontal") {
   const categories = Array.from({ length: 20 }, (_, index) => `Category ${index + 1}`);
   source = seriesFence("aurora-glass", "Expanded horizontal chart", `  xAxis: { type: value }

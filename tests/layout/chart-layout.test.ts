@@ -160,3 +160,65 @@ it("默认档位可运行，语义主题保持引擎的主题通道", () => {
     .toEqual({ animation: false });
   expect(applyChartLayout({}, {}, deriveThemeStats({}), expanded)).toEqual({});
 });
+
+it.each([
+  ["10%", 54],
+  ["24%", "24%"],
+  [" 20px ", 54],
+  ["54px", "54px"],
+  ["auto", "auto"],
+  ["10bad%", "10bad%"],
+  [`-${"9".repeat(400)}%`, `-${"9".repeat(400)}%`]
+])("紧凑态依据实际高度保护底部图例，底边距 %s", (bottom, expected) => {
+  const input = { ...plot, legend: { data: ["人数"] }, grid: { bottom } };
+  const prepared = prepareInteractiveChartOption(input, {
+    theme, layout: { mode: "card", width: 540, height: 320 }
+  });
+  expect(prepared.grid).toMatchObject({ bottom: expected });
+  expect(input.grid.bottom).toBe(bottom);
+});
+
+it.each([
+  [500, 64],
+  [900, "10%"],
+  [undefined, "10%"]
+] as const)("展开态按逻辑高度 %s 比较百分比底边距", (height, expected) => {
+  const input = { ...plot, legend: { bottom: 8 }, grid: { bottom: "10%" } };
+  const layout = { ...expanded, ...(height === undefined ? {} : { height }) };
+  expect(prepareChartRenderOptions(input, theme, "inline-svg", deriveThemeStats(input), layout).grid)
+    .toMatchObject({ bottom: expected });
+});
+
+it.each([undefined, 0, -1, Infinity, NaN])("紧凑态未给可用高度 %s 时按 320 像素换算", (height) => {
+  const input = { ...plot, legend: { bottom: 8 }, grid: { bottom: "16%" } };
+  const layout: PlotLayout = { mode: "card", width: 540, ...(height === undefined ? {} : { height }) };
+  expect(applyChartLayout(input, input, deriveThemeStats(input), layout).grid).toMatchObject({ bottom: 54 });
+});
+
+it("顶部网格按最终标题和图例下沿留白，同时保留各网格足够的显式边距", () => {
+  const input: JsonObject = {
+    ...plot,
+    legend: [{ top: 34 }, { bottom: 8 }],
+    grid: [{ top: "20px", bottom: "8%" }, { top: "24%", bottom: "20%" }]
+  };
+  const prepared = prepareInteractiveChartOption(input, { theme, layout: { ...expanded, height: 680 } });
+  expect(prepared.grid).toEqual([
+    expect.objectContaining({ top: expect.any(Number), bottom: 64 }),
+    expect.objectContaining({ top: "24%", bottom: "20%" })
+  ]);
+  expect((prepared.grid as Array<{ top: number }>)[0]!.top).toBeGreaterThanOrEqual(80);
+  const card = prepareInteractiveChartOption(input, { theme, layout: { mode: "card", width: 540, height: 320 } });
+  expect(card.grid).toMatchObject([{ bottom: 54 }, { bottom: "20%" }]);
+});
+
+it("保留没有可见标题或图例冲突的字符串留白", () => {
+  const input = {
+    ...plot, title: { show: false }, legend: [{ top: 8, show: false }, { bottom: 8, show: false }],
+    grid: { top: "2%", bottom: "2%", left: "3px", right: "2%" }
+  };
+  const layout: PlotLayout = { mode: "card", width: 540, height: 320 };
+  expect(applyChartLayout(input, input, deriveThemeStats(input), layout).grid).toMatchObject(input.grid);
+  const withTitle = { ...input, title: { text: "人数" } };
+  expect(applyChartLayout(withTitle, withTitle, deriveThemeStats(withTitle), layout).grid)
+    .toMatchObject({ ...input.grid, top: 44 });
+});

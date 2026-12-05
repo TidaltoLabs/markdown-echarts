@@ -10,7 +10,13 @@ import {
   type JsonObject
 } from "../theme/json.js";
 import type { ThemeStats } from "../theme/schema.js";
-import { keepLegendBelowTitle, legendPlacement, pixelPosition, safeLegendTop } from "../theme/title-legend-layout.js";
+import {
+  keepLegendBelowTitle,
+  legendPlacement,
+  percentPosition,
+  pixelPosition,
+  safeLegendTop
+} from "../theme/title-legend-layout.js";
 
 /** ECharts 标题模型的默认字号，用于没有主题字号的布局。 */
 const defaultTitleFontSize = 18;
@@ -18,6 +24,8 @@ const defaultTitleFontSize = 18;
 export interface PlotLayout {
   mode: "card" | "expanded";
   width: number;
+  /** 画布逻辑高度（像素），紧凑与展开档缺省分别按 320 和 680 估算。 */
+  height?: number;
   fontFamily?: string;
   autoBarLabels?: boolean | "pure-bar" | "all-bars";
   scaleExpandedChrome?: boolean;
@@ -28,6 +36,12 @@ interface GridMargins {
   right: number;
   top: number;
   bottom: number;
+}
+
+interface GridSpacing {
+  margins: GridMargins;
+  protectTop: boolean;
+  protectBottom: boolean;
 }
 
 /**
@@ -63,9 +77,9 @@ function wrapCategory(value: string, limit: number): string {
  * @param stats 图表统计
  * @param expanded 宿主是否要求宽幅布局
  * @param fontSize 用于估算轴名称的字号
- * @returns 四个方向的数字边距
+ * @returns 四个方向的数字边距，以及标题和图例需要保护的垂直边
  */
-function gridMargins(option: JsonObject, stats: ThemeStats, expanded: boolean, fontSize: number): GridMargins {
+function gridMargins(option: JsonObject, stats: ThemeStats, expanded: boolean, fontSize: number): GridSpacing {
   const legends = toObjectList(option.legend);
   const topLegends = legends.filter((legend) => legendPlacement(legend) === "top");
   const hasBottomLegend = legends.some((legend) => legendPlacement(legend) === "bottom");
@@ -82,10 +96,14 @@ function gridMargins(option: JsonObject, stats: ThemeStats, expanded: boolean, f
     ? Math.min(expanded ? 140 : 96, Math.ceil(stats.maxXAxisNameUnits * fontSize + 34))
     : 0;
   return {
-    left: expanded ? 36 : 22,
-    right: Math.max(minRight, nameRight),
-    top,
-    bottom: hasBottomLegend ? (expanded ? 64 : 54) : (expanded ? 36 : 26)
+    margins: {
+      left: expanded ? 36 : 22,
+      right: Math.max(minRight, nameRight),
+      top,
+      bottom: hasBottomLegend ? (expanded ? 64 : 54) : (expanded ? 36 : 26)
+    },
+    protectTop: topLegends.length > 0 || toObjectList(option.title).some((title) => title.show !== false),
+    protectBottom: hasBottomLegend
   };
 }
 
@@ -154,14 +172,27 @@ function layoutTitleAndLegend(option: JsonObject, raw: JsonObject, layout: PlotL
   };
 }
 
+/** 将完整的绝对像素或百分比字符串换算为画布逻辑像素。 */
+function resolveMarginPixels(value: string, span: number): number | undefined {
+  const position = value.trim();
+  const absolute = pixelPosition(position);
+  if (absolute !== undefined) return absolute;
+  const percentage = percentPosition(position);
+  const pixels = percentage === undefined ? NaN : (percentage / 100) * span;
+  return Number.isFinite(pixels) ? pixels : undefined;
+}
+
 /**
  * 应用默认最小边距，并保留用户选择的 ECharts 边界模式。
  * @param grid 已应用主题的单个网格
  * @param raw 原始网格，用于区分主题默认与显式配置
  * @param margins 计算出的数字边距
+ * @param spans 需要防遮挡的垂直边对应的逻辑高度
  * @returns 新的网格配置
  */
-function applyGridMargins(grid: JsonObject, raw: JsonObject, margins: GridMargins): JsonObject {
+function applyGridMargins(
+  grid: JsonObject, raw: JsonObject, margins: GridMargins, spans: Partial<Record<keyof GridMargins, number>>
+): JsonObject {
   const result = { ...grid };
   if (!Object.hasOwn(raw, "containLabel")) {
     // 新布局采用 ECharts 6 外边界，旧预设默认值会使引擎进入兼容分支。
@@ -171,6 +202,12 @@ function applyGridMargins(grid: JsonObject, raw: JsonObject, margins: GridMargin
     const current = result[side];
     if (current === undefined || typeof current === "number") {
       result[side] = Math.max(current ?? 0, margins[side]);
+      continue;
+    }
+    const span = spans[side];
+    if (span !== undefined && typeof current === "string") {
+      const pixels = resolveMarginPixels(current, span);
+      if (pixels !== undefined && pixels < margins[side]) result[side] = margins[side];
     }
   }
   return withDefaults(result, { outerBoundsMode: "auto" });
@@ -268,12 +305,19 @@ export function applyChartLayout(
   const { fontSize: configuredSize } = ensureObject(option.textStyle);
   const fontSize = typeof configuredSize === "number" ? configuredSize : 12;
   const expanded = layout.mode === "expanded";
-  const margins = gridMargins(fitted, stats, expanded, fontSize);
+  const { margins, protectTop, protectBottom } = gridMargins(fitted, stats, expanded, fontSize);
+  const height = layout.height !== undefined && Number.isFinite(layout.height) && layout.height > 0
+    ? layout.height
+    : (expanded ? 680 : 320);
+  const spans = {
+    ...(protectTop ? { top: height } : {}),
+    ...(protectBottom ? { bottom: height } : {})
+  };
   const rawGrids = Array.isArray(rawOption.grid) ? rawOption.grid : [];
   const context = { layout, stats, fontSize, margins };
   const grid = Array.isArray(option.grid)
-    ? option.grid.map((item, index) => applyGridMargins(ensureObject(item), ensureObject(rawGrids[index]), margins))
-    : applyGridMargins(ensureObject(option.grid), ensureObject(rawOption.grid), margins);
+    ? option.grid.map((item, index) => applyGridMargins(ensureObject(item), ensureObject(rawGrids[index]), margins, spans))
+    : applyGridMargins(ensureObject(option.grid), ensureObject(rawOption.grid), margins, spans);
   return {
     ...fitted,
     grid,
