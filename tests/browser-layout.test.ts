@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { applyChartLayout } from "../src/browser/layout.js";
+import { prepareChartRenderOptions } from "../src/browser/render-options.js";
 import type { JsonObject } from "../src/theme/json.js";
+import { resolveTheme } from "../src/theme/registry.js";
 import { deriveThemeStats } from "../src/theme/stats.js";
 
 const plot = {
@@ -109,5 +111,64 @@ describe("宿主图表布局", () => {
     expect(axis).toMatchObject({ axisLabel: { align: "center", rotate: 0 } });
     expect(label(axis).formatter("目".repeat(11))).toBe("目".repeat(10) + "\n目");
     expect(result.grid).toMatchObject({ containLabel: false, bottom: "8%" });
+  });
+
+  it.each([["card", 108, 48], ["expanded", 114, 64]] as const)(
+    "%s 用预设修正后的图例位置和右轴统计计算边距",
+    (mode, top, right) => {
+      const option = {
+        ...plot,
+        title: { text: "季度收入", subtext: "按业务类别", top: "12px", textStyle: { fontSize: 20 } },
+        legend: { top: "2%" },
+        yAxis: [{ name: "收入" }, { name: "利润率" }],
+        series: [...plot.series, { type: "line", yAxisIndex: 1, data: [2, 3, 4] }]
+      };
+      const theme = resolveTheme("aurora-glass");
+      if (theme.kind !== "definition") throw new Error("aurora-glass 应解析为预设主题");
+      const result = prepareChartRenderOptions(option, theme.definition, "inline-svg", deriveThemeStats(option), {
+        mode, width: 640
+      });
+      expect(result.legend).toMatchObject({ top: 66 });
+      expect(result.grid).toMatchObject({ top, right });
+      expect(option.legend.top).toBe("2%");
+    }
+  );
+
+  it("展开档按最终标题复检多个图例，再使用最低图例计算留白", () => {
+    const raw = {
+      ...plot,
+      title: { text: "报告", top: 4, textStyle: { fontSize: 14 } },
+      legend: [{ top: "52px" }, null, { top: 120 }, { bottom: 8 }]
+    };
+    const option = {
+      ...raw,
+      title: { ...raw.title, top: "40px", subtext: "副标题", textStyle: { fontSize: 24 } }
+    };
+    const result = layout(option, raw, 1360, "expanded");
+    expect(result.legend).toEqual([{ top: 100 }, null, { top: 120 }, { bottom: 8 }]);
+    expect(result.grid).toMatchObject({ top: 156, bottom: 64 });
+    expect(option.legend).toEqual(raw.legend);
+    const singleLegend = { ...option, legend: { top: "52px" } };
+    expect(layout(singleLegend, raw, 1360, "expanded")).toMatchObject({
+      legend: { top: 100 }, grid: { top: 136 }
+    });
+  });
+
+  it("根据顶部图例的像素位置计算留白，百分比保留查表基线", () => {
+    expect(layout({ ...plot, legend: { top: "80px" } }).grid).toMatchObject({ top: 112, bottom: 26 });
+    expect(layout({ ...plot, legend: { top: "25%" } }).grid).toMatchObject({ top: 54, bottom: 26 });
+    expect(layout({
+      ...plot, legend: [{ show: false, top: 500 }, { top: "85%" }, { y: "bottom" }]
+    }).grid).toMatchObject({ top: 24, bottom: 54 });
+  });
+
+  it("右侧单轴也预留空间，显式都靠左的双轴采用常规边距", () => {
+    const right = { ...plot, yAxis: { ...plot.yAxis, position: "right" } };
+    const left = { ...plot, yAxis: [plot.yAxis, { ...plot.yAxis, position: "left" }] };
+    expect(layout(right).grid).toMatchObject({ right: 48 });
+    expect(layout(right, right, 1360, "expanded").grid).toMatchObject({ right: 64 });
+    expect(layout(left).grid).toMatchObject({ right: 24 });
+    expect(layout(left, left, 1360, "expanded").grid).toMatchObject({ right: 40 });
+    expect(layout({ ...right, grid: { right: "12%" } }).grid).toMatchObject({ right: "12%" });
   });
 });

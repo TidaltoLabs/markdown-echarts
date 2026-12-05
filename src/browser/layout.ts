@@ -8,6 +8,10 @@ import {
   type JsonObject
 } from "../theme/json.js";
 import type { ThemeStats } from "../theme/schema.js";
+import { keepLegendBelowTitle, legendPlacement, pixelPosition, safeLegendTop } from "../theme/title-legend-layout.js";
+
+/** ECharts 标题模型的默认字号，用于没有主题字号的布局。 */
+const defaultTitleFontSize = 18;
 
 export interface PlotLayout {
   mode: "card" | "expanded";
@@ -57,21 +61,40 @@ function wrapCategory(value: string, limit: number): string {
  * @returns 四个方向的数字边距
  */
 function gridMargins(option: JsonObject, stats: ThemeStats, expanded: boolean, fontSize: number): GridMargins {
-  const legends = toObjectList(option.legend).filter((legend) => legend.show !== false);
-  const hasTopLegend = legends.some(({ top }) => top !== undefined && top !== "auto");
-  const hasBottomLegend = legends.some(({ bottom }) => bottom !== undefined && bottom !== "auto");
+  const legends = toObjectList(option.legend);
+  const topLegends = legends.filter((legend) => legendPlacement(legend) === "top");
+  const hasBottomLegend = legends.some((legend) => legendPlacement(legend) === "bottom");
   const titleOrAxis = Number(stats.hasTitle) + Number(stats.hasYAxisName);
-  const topLevel = hasTopLegend ? 2 + titleOrAxis : titleOrAxis;
-  const top = (expanded ? [36, 56, 68, 80, 92] : [24, 44, 54, 66, 76])[topLevel]!;
-  const right = stats.maxXAxisNameUnits > 0
-    ? Math.min(expanded ? 140 : 96, Math.max(expanded ? 40 : 24, Math.ceil(stats.maxXAxisNameUnits * fontSize + 34)))
-    : expanded ? 40 : 24;
+  const topLevel = topLegends.length > 0 ? 2 + titleOrAxis : titleOrAxis;
+  const tableTop = (expanded ? [36, 56, 68, 80, 92] : [24, 44, 54, 66, 76])[topLevel]!;
+  const legendClearance = stats.hasYAxisName ? (expanded ? 48 : 42) : (expanded ? 36 : 32);
+  const top = topLegends.reduce((margin, legend) => {
+    const legendTop = pixelPosition(legend.top);
+    return legendTop === undefined ? margin : Math.max(margin, legendTop + legendClearance);
+  }, tableTop);
+  const minRight = stats.hasRightYAxis ? (expanded ? 64 : 48) : (expanded ? 40 : 24);
+  const nameRight = stats.maxXAxisNameUnits > 0
+    ? Math.min(expanded ? 140 : 96, Math.ceil(stats.maxXAxisNameUnits * fontSize + 34))
+    : 0;
   return {
     left: expanded ? 36 : 22,
-    right,
+    right: Math.max(minRight, nameRight),
     top,
     bottom: hasBottomLegend ? (expanded ? 64 : 54) : (expanded ? 36 : 26)
   };
+}
+
+/** 展开档在计算网格前依据最终标题的位置和字号复检图例。 */
+function fitExpandedLegend(option: JsonObject): JsonObject {
+  const { legend } = option;
+  const minTop = safeLegendTop(option.title, defaultTitleFontSize);
+  if (Array.isArray(legend)) {
+    return {
+      ...option,
+      legend: legend.map((item) => isJsonObject(item) ? keepLegendBelowTitle(item, minTop) : item)
+    };
+  }
+  return isJsonObject(legend) ? { ...option, legend: keepLegendBelowTitle(legend, minTop) } : option;
 }
 
 /**
@@ -167,14 +190,16 @@ export function applyChartLayout(
   if (toObjectList(option.xAxis).length === 0 || toObjectList(option.yAxis).length === 0) return option;
   const textStyle = ensureObject(option.textStyle);
   const fontSize = typeof textStyle.fontSize === "number" ? textStyle.fontSize : 12;
-  const margins = gridMargins(option, stats, layout.mode === "expanded", fontSize);
+  const expanded = layout.mode === "expanded";
+  const fitted = expanded ? fitExpandedLegend(option) : option;
+  const margins = gridMargins(fitted, stats, expanded, fontSize);
   const rawGrids = Array.isArray(rawOption.grid) ? rawOption.grid : [];
   const context = { layout, stats, fontSize, margins };
   const grid = Array.isArray(option.grid)
     ? option.grid.map((item, index) => applyGridMargins(ensureObject(item), ensureObject(rawGrids[index]), margins))
     : applyGridMargins(ensureObject(option.grid), ensureObject(rawOption.grid), margins);
   return {
-    ...option,
+    ...fitted,
     grid,
     xAxis: styleAxes(option.xAxis, context, true),
     yAxis: styleAxes(option.yAxis, context, false)

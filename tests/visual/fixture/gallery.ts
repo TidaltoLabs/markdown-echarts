@@ -28,6 +28,117 @@ ${explicitColor ? `      itemStyle: { color: "${explicitColor}" }` : ""}
 `;
 }
 
+/** 用同一组归一化数值构造原本会重叠的双轴柱线标签。 */
+function dualAxisFence(theme: string) {
+  const annotationColor = theme === "midnight-glass" ? "#94a3b8" : "#64748b";
+  return `
+\`\`\`echarts
+theme: ${theme}
+caption: ${theme}
+height: 340px
+option:
+  textStyle: { fontFamily: DejaVu Sans }
+  title: { text: Revenue and margin, subtext: Quarterly results, top: 9, textStyle: { fontSize: 20 }, subtextStyle: { color: "${annotationColor}" } }
+  legend: { top: 6 }
+  xAxis: { type: category, data: [Q1, Q2, Q3, Q4] }
+  yAxis:
+    - { type: value, name: Revenue (k), max: 100, nameTextStyle: { color: "${annotationColor}" } }
+    - { type: value, name: Margin (%), max: 100, nameTextStyle: { color: "${annotationColor}" } }
+  series:
+    - type: bar
+      name: Revenue
+      data: [32, 64, 48, 80]
+      label: { show: true, position: top, formatter: "B {c}" }
+    - type: line
+      name: Margin
+      yAxisIndex: 1
+      data: [32, 64, 48, 80]
+      label: { show: true, formatter: "L {c}" }
+\`\`\`
+`;
+}
+
+/** 扩展系列夹具共用尺寸与字体，保证 Chromium 渲染基准稳定。 */
+function seriesFence(theme: string, caption: string, option: string) {
+  return `
+\`\`\`echarts
+theme: ${theme}
+caption: ${caption}
+height: 280px
+option:
+  textStyle: { fontFamily: DejaVu Sans }
+${option}
+\`\`\`
+`;
+}
+
+/** 漏斗与桑基共用可视基准和真实悬浮验证样例。 */
+function flowFences() {
+  return seriesFence("aurora-glass", "Funnel", `  title: { text: Conversion funnel }
+  tooltip: { formatter: "{b}: {c} leads" }
+  series:
+    - type: funnel
+      name: Conversion
+      top: 44
+      bottom: 16
+      label: { show: true, position: inside }
+      data:
+        - { name: Visitors, value: 120 }
+        - { name: Signups, value: 96 }
+        - { name: Trials, value: 70 }
+        - { name: Subscribers, value: 48 }`)
+    + seriesFence("midnight-glass", "Sankey", `  title: { text: Publishing flow }
+  tooltip: { formatter: "{b}: {c} units" }
+  series:
+    - type: sankey
+      name: Publishing
+      left: 28
+      right: 110
+      top: 46
+      bottom: 18
+      label: { color: "#e2e8f0" }
+      data:
+        - { name: Drafts }
+        - { name: Reviewed }
+        - { name: Published }
+        - { name: Deferred }
+      links:
+        - { source: Drafts, target: Reviewed, value: 90 }
+        - { source: Reviewed, target: Published, value: 64 }
+        - { source: Reviewed, target: Deferred, value: 26 }`);
+}
+
+/** 检查层级图的分隔效果，以及深浅主题的散点填充和描边。 */
+function hierarchyAndScatterFences() {
+  const hierarchy = `      data:
+        - name: Capture
+          children: [{ name: Web, value: 16 }, { name: Desktop, value: 14 }]
+        - name: Output
+          children: [{ name: PDF, value: 20 }, { name: SVG, value: 12 }]`;
+  const scatter = `  title: { text: Sample distribution }
+  xAxis: { type: value, min: 0, max: 10 }
+  yAxis: { type: value, min: 0, max: 10 }
+  series:
+    - type: scatter
+      symbolSize: 24
+      data: [[2, 3], [5, 7], [8, 4]]`;
+  return seriesFence("midnight-glass", "Treemap", `  title: { text: Content breakdown }
+  series:
+    - type: treemap
+      top: 44
+      bottom: 16
+      breadcrumb: { show: false }
+${hierarchy}`)
+    + seriesFence("midnight-glass", "Sunburst", `  title: { text: Content breakdown }
+  series:
+    - type: sunburst
+      center: ["50%", "55%"]
+      radius: ["19%", "78%"]
+${hierarchy}`)
+    + seriesFence("aurora-glass", "Light scatter", scatter)
+    + seriesFence("midnight-glass", "Dark scatter", scatter);
+}
+
 const query = new URLSearchParams(location.search);
 const requestedMode = query.get("mode");
 const outputMode: EChartsOutputMode = requestedMode === "interactive" || requestedMode === "svg-image" || requestedMode === "png-image"
@@ -43,6 +154,12 @@ if (query.get("scenario") === "compatibility") {
   source = chartFence("unknown", "Unknown theme")
     + chartFence("aurora-glass", "Explicit preset style", "#db2777")
     + chartFence("vintage", "Explicit native style", "#15803d");
+} else if (query.get("scenario") === "dual-axis") {
+  source = dualAxisFence("aurora-glass") + dualAxisFence("midnight-glass");
+} else if (query.get("scenario") === "flow") {
+  source = flowFences();
+} else if (query.get("scenario") === "hierarchy-and-scatter") {
+  source = hierarchyAndScatterFences();
 } else if (outputMode === "inline-svg") {
   source = themes.map((theme) => chartFence(theme, theme)).join("")
     + chartFence("dark", "dark");
@@ -52,7 +169,8 @@ if (query.get("scenario") === "compatibility") {
 
 charts.innerHTML = markdown.render(source);
 for (const figure of charts.querySelectorAll("figure")) {
-  if (figure.querySelector("figcaption")?.textContent === "midnight-glass") {
+  const caption = figure.querySelector("figcaption")?.textContent;
+  if (caption && ["midnight-glass", "Sankey", "Treemap", "Sunburst", "Dark scatter"].includes(caption)) {
     figure.classList.add("dark-preview");
   }
 }
@@ -73,7 +191,7 @@ if (query.get("scenario") === "motion") {
   requestAnimationFrame(sample);
 }
 const requestedWidth = query.get("targetWidth");
-const layoutMode = query.get("scenario") === "wide" ? "expanded" : "card";
+const layoutMode = query.get("scenario") === "wide" || query.get("layoutMode") === "expanded" ? "expanded" : "card";
 if (query.get("scenario") === "layout") {
   charts.style.width = "320px";
   charts.style.gridTemplateColumns = "minmax(0, 1fr)";

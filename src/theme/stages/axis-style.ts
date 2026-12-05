@@ -8,6 +8,7 @@ import {
 } from "../json.js";
 import type { ThemePipelineStage } from "../pipeline.js";
 import type { PresetTokens } from "../schema.js";
+import { isRightYAxis } from "../stats.js";
 
 /**
  * 单个轴的通用样式。
@@ -16,7 +17,8 @@ import type { PresetTokens } from "../schema.js";
 function applyAxisStyle(
   axis: JsonObject,
   tokens: PresetTokens,
-  forceAll: boolean
+  forceAll: boolean,
+  rightYAxis: boolean
 ): JsonObject {
   const isCategory = isCategoryAxis(axis);
   const next: JsonObject = { ...axis };
@@ -65,7 +67,7 @@ function applyAxisStyle(
     ensureObject(axis.nameTextStyle),
     isCategory
       ? { padding: [0, 0, 0, 4] }
-      : { align: "left", padding: [0, 0, 6, 0] }
+      : { align: rightYAxis ? "right" : "left", padding: [0, 0, 6, 0] }
   );
 
   return next;
@@ -75,15 +77,18 @@ function applyAxisStyle(
 function applyAxes(
   value: JsonValue | undefined,
   tokens: PresetTokens,
-  forceAll: boolean
+  forceAll: boolean,
+  isYAxis = false
 ): JsonValue | undefined {
   if (Array.isArray(value)) {
-    return value.map((axis) =>
-      isJsonObject(axis) ? applyAxisStyle(axis, tokens, forceAll) : axis
+    return value.map((axis, index) =>
+      isJsonObject(axis)
+        ? applyAxisStyle(axis, tokens, forceAll, isYAxis && isRightYAxis(axis, index))
+        : axis
     );
   }
   if (isJsonObject(value)) {
-    return applyAxisStyle(value, tokens, forceAll);
+    return applyAxisStyle(value, tokens, forceAll, isYAxis && isRightYAxis(value, 0));
   }
   return value;
 }
@@ -97,7 +102,7 @@ export const axisStyleStage: ThemePipelineStage = {
   name: "axis-style",
   order: 400,
   apply(option, { definition, stats }) {
-    if (stats.hasPieOrRadar) {
+    if (stats.hasPieOrRadar || !stats.hasCartesianAxes) {
       return option;
     }
     const { tokens } = definition;
@@ -114,13 +119,14 @@ export const axisStyleStage: ThemePipelineStage = {
     if (xAxis !== undefined) {
       next.xAxis = xAxis;
     }
-    const yAxis = applyAxes(option.yAxis, tokens, forceAll);
+    const yAxis = applyAxes(option.yAxis, tokens, forceAll, true);
     if (yAxis !== undefined) {
       next.yAxis = yAxis;
     }
-    next.grid = withDefaults(ensureObject(option.grid), {
-      containLabel: tokens.layout.containLabel
-    });
+    const gridDefaults = { containLabel: tokens.layout.containLabel };
+    next.grid = Array.isArray(option.grid)
+      ? option.grid.map((grid) => isJsonObject(grid) ? withDefaults(grid, gridDefaults) : grid)
+      : withDefaults(ensureObject(option.grid), gridDefaults);
     return next;
   }
 };

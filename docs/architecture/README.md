@@ -2,7 +2,7 @@
 title: 架构索引
 type: index
 status: active
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # 架构索引
@@ -13,12 +13,13 @@ updated: 2026-12-04
 
 | 编号 | 文档 | 回答什么问题 | 状态 |
 | --- | --- | --- | --- |
-| A1 | [[A1-theme-token-contract]] | 主题 Token 契约、渲染管线和自定义主题注册表 | `draft-v1.3` |
+| A1 | [[A1-theme-token-contract]] | 主题 Token 契约、渲染管线和自定义主题注册表 | `draft-v1.5` |
 
 ## 阅读顺序
 
 1. [[A1-theme-token-contract]] 的 §一至 §九记录内置主题约束，相关依据见 [[D3-theme-dual-channel]]、[[D4-token-schema-form]]、[[D5-layout-layering]]、[[02-official-theme-fields]]。
 2. [[A1-theme-token-contract]] §十记录自定义主题校准，相关依据见 [[03-theme-build-integration]] 和 [[D8-theme-build-cli]]。
+3. [[A1-theme-token-contract]] §十一和 §十二记录渲染模式、图表统计与布局校准。
 
 ## 依赖方向
 
@@ -71,3 +72,7 @@ updated: 2026-12-04
 | C31 | 规范名和别名禁止重名或覆盖内置名 | 工程 | [[A1-theme-token-contract]] §十 |
 | C32 | 校验源定义，合并后才应用默认值 | 工程 | [[A1-theme-token-contract]] §十 |
 | C33 | 产物可复现，生成失败保留上一份完整结果 | 工程 | [[A1-theme-token-contract]] §十 |
+| C34 | 静态与交互均由宿主选择输出模式 | 工程 | [[A1-theme-token-contract]] §十一 |
+| C35 | 静态模式关闭全局与系列动画 | 工程 | [[A1-theme-token-contract]] §十一 |
+| C36 | 静态底色、画布尺寸与 PNG 体积边界 | 工程 | [[A1-theme-token-contract]] §十一 |
+| C37 | 顶部图例和组合图柱形标签的防遮挡例外 | 工程 | [[A1-theme-token-contract]] §十二 |
