@@ -100,27 +100,10 @@ describe("管线框架", () => {
     expect(output).not.toBe(option);
   });
 
-  it("接受 0.4.0 的统计对象并按原始配置补齐新字段", () => {
+  it("把完整统计原样传给阶段", () => {
     const option = { ...barOption(), yAxis: [{ type: "value" }, { type: "value" }] };
     const definition = preset("aurora-glass");
-    const stats: ThemeStats = {
-      categoryCount: 2,
-      hasBarSeries: true,
-      hasPieOrRadar: false,
-      hasTitle: false,
-      hasYAxisName: false,
-      isHorizontalBar: false,
-      maxCategoryUnits: 2,
-      maxXAxisNameUnits: 0,
-      seriesCount: 1
-    };
-    const output = applyThemePreset(option, definition, stats);
-    expect(output).toEqual(applyThemePreset(option, definition, deriveThemeStats(option)));
-    expect(output.grid).toEqual({ containLabel: true });
-    expect(output.tooltip).toMatchObject({ trigger: "axis" });
-    expect(Object.hasOwn(stats, "hasCartesianAxes")).toBe(false);
-
-    const partial = { ...stats, hasCartesianAxes: true, hasDualYAxis: false, hasRightYAxis: false };
+    const stats = Object.freeze({ ...deriveThemeStats(option), preferItemTooltip: true });
     const seen: ThemeStats[] = [];
     const recordContext: ThemePipelineStage = {
       name: "record-context",
@@ -130,12 +113,9 @@ describe("管线框架", () => {
         return current;
       }
     };
-    runPipeline([recordContext], option, { definition, stats: partial });
-    runPipeline([recordContext], option, { definition, stats: { ...stats, preferItemTooltip: true } });
-    expect(seen).toEqual([
-      { ...partial, preferItemTooltip: false },
-      { ...deriveThemeStats(option), preferItemTooltip: true }
-    ]);
+    runPipeline([recordContext], option, { definition, stats });
+    expect(seen[0]).toBe(stats);
+    expect(applyThemePreset(option, definition, stats).tooltip).toMatchObject({ trigger: "item" });
   });
 });
 

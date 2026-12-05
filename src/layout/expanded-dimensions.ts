@@ -1,3 +1,4 @@
+import { assertThemeStats } from "../theme/assert-stats.js";
 import type { ThemeStats } from "../theme/schema.js";
 
 const maxPngPixels = 32_000_000;
@@ -13,9 +14,16 @@ export interface PngSampling extends ChartDimensions {
 
 export type PngSamplingPlan = PngSampling;
 
-/** 从类目密度、方向与基准高度计算展开态画布的逻辑尺寸。 */
+/**
+ * 从类目密度、方向与基准高度计算展开态画布的逻辑尺寸。
+ * @param stats 从 option 派生的完整统计
+ * @param baseHeight 画布的基准高度
+ * @returns 展开态画布的逻辑宽高
+ * @throws TypeError 统计对象不符合 ThemeStats 契约
+ */
 export function computeExpandedChartDimensions(stats: ThemeStats, baseHeight = 360): ChartDimensions {
-  const categoryCount = stats.hasCartesianAxes === false ? 0 : stats.categoryCount;
+  assertThemeStats(stats);
+  const categoryCount = stats.hasCartesianAxes ? stats.categoryCount : 0;
   const categoryWidth = Math.max(92, Math.round(Math.min(stats.maxCategoryUnits, 14) * 14 + 28));
   const width = categoryCount > 0 && !stats.isHorizontalBar
     ? Math.min(2200, Math.max(1360, categoryCount * categoryWidth + 140))

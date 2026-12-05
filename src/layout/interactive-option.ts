@@ -20,7 +20,7 @@ function injectExpandedBarLabels(
   const { series } = option;
   if (
     layout?.mode !== "expanded" || layout.autoBarLabels === false ||
-    !Array.isArray(series) || !stats.hasBarSeries || stats.hasCartesianAxes === false ||
+    !Array.isArray(series) || !stats.hasBarSeries || !stats.hasCartesianAxes ||
     stats.seriesCount > 2 || stats.categoryCount < 1 || stats.categoryCount > 25
   ) return option;
 

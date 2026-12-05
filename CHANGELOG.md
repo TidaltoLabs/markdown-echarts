@@ -15,6 +15,12 @@ updated: 2026-12-05
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-05
+
+### 破坏性变更
+
+- M04 `0.5.0` 要求完整的 `ThemeStats`。`hasCartesianAxes`、`hasDualYAxis`、`hasRightYAxis` 和 `preferItemTooltip` 成为必填只读布尔字段。直接调用主题、布局或尺寸入口时，用 `deriveThemeStats(option)` 生成统计。JavaScript 调用传入缺字段或错误类型时会收到带字段路径的 `TypeError`。常规围栏渲染和交互配置入口会自动派生统计。 [迁移指南](docs/USAGE.md#themestats-迁移)
+
 ## [0.4.2] - 2026-12-05
 
 ### 新增

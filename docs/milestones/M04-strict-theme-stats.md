@@ -1,7 +1,7 @@
 ---
 title: M04 · 严格派生统计契约
 type: milestone
-status: planned
+status: completed
 milestone: M04
 version_range: 0.5.z
 target_version: 0.5.0
@@ -24,7 +24,18 @@ related:
 
 ## 三、前置调研与依赖
 
-以正式 `0.4.2` 为实现基线。`src/theme/stats.ts` 已返回完整统计，`src/theme/pipeline.ts` 为旧对象提供补齐。复用 C25 和 C27 的职责分层，开工时以正式基线补齐受影响公开入口与下游调用清单。该范围是本地 TypeScript 契约收紧和运行期校验。
+以正式 `v0.4.2` 的 `85a857f` 为基线。
+
+| 调研项 | 结论 |
+| --- | --- |
+| 复用模块 | `src/theme/stats.ts` 的 `deriveThemeStats` 已生成完整对象。保留派生算法和 `src/theme/pipeline.ts` 的不可变变换顺序。 |
+| 影响入口 | 根入口的 `applyThemePreset`、`runPipeline`、`applyChartLayout`、`computeExpandedChartDimensions`，以及 `/browser` 的主题、布局、尺寸入口和 `prepareChartRenderOptions` 直接消费统计。`prepareInteractiveChartOption` 和图表块渲染在内部派生。 |
+| 契约校准 | 更新 [[A1-theme-token-contract]] 的 C27，替换 `0.4.x` 的入口补齐约定。C25 的宿主输出意图和容器尺寸职责继续适用。 |
+| 既有决策 | 遵循 [[D1-token-option-pipeline]] 的不可变管线、[[D5-layout-layering]] 的布局分层与 [[D9-render-mode-policy]] 的输出模式职责。 |
+
+分页适配器的 `packages/markdown-paging-echarts/src/index.ts` 调用 `renderEChartsBlock`，MorphDoc 的 `packages/preview-engine/src/morphdoc-content-blocks.ts` 接入该适配器。大数据 `data-portal/apps/web-antd/src/utils/ai/echarts-themes.ts` 调用 `prepareInteractiveChartOption`，直接使用尺寸和布局函数时均传入 `deriveThemeStats` 的结果。这些调用路径已符合完整统计形状，下一阶段通过正式包及锁文件验证。
+
+本次调研以现有代码和公开类型为依据。变更只涉及已经使用的 TypeScript 与运行期校验，以库内覆盖率和真实 Chromium 回归验证输出，因此无需新增外部调研。
 
 ## 四、交付物
 
@@ -43,8 +54,9 @@ related:
 ## 七、验收门禁
 
 - [x] 用户确认 `0.5.0` 收紧范围和宿主版本映射。
-- [ ] 在 `0.4.2` 正式基线上完成开工调研。
-- [ ] 逐文件覆盖率、类型、构建、视觉及独立安装验证通过。
+- [x] 在 `0.4.2` 正式基线上完成开工调研。
+- [x] 逐文件覆盖率、类型、构建、视觉及独立安装验证通过。
+- [x] 用户确认 `0.5.0` 包级验收并授权正式发布。
 - [ ] 下游移除旧形状依赖，正式包和锁文件一致，MorphDoc `0.7.0` 通过兼容基线对照。
 
 ## 八、风险与未决
@@ -53,4 +65,10 @@ related:
 
 ## 九、验收记录
 
-文档阶段覆盖率为 N/A。测试结果和发布记录随本轮验收补记。
+### 2026-12-05 包级验证
+
+- macOS 与 Linux x64 均通过 `pnpm run verify`。480 项测试通过，可执行源码逐文件达到 [[AGENTS]] §五门禁。类型测试覆盖完整派生值和只读字段，旧形状在类型检查和运行时均被拒绝。
+- Linux x64 的 19 项 Chromium 回归全部通过，包括主题、双轴组合图、漏斗与桑基的三份原有截图。macOS 另通过 16 项功能回归，截图基准在 Linux x64 核对。
+- `0.5.0` 候选压缩包通过独立 npm 安装、锁文件摘要、已安装声明类型、主入口与浏览器入口、CSS、主题 CLI 和实际 Chromium 组合图验证。迁移方法见[使用指南](../USAGE.md#themestats-迁移)。
+
+2026-12-05 用户确认包级验收。发布提交合并前通过全平台 CI，合并后以 `v0.5.0` 注释标签触发打包。npm 发布使用该工作流核验的压缩包，并从 registry 独立安装复验严格契约。下游正式包及 MorphDoc `0.7.0` 的门禁见 §七。
