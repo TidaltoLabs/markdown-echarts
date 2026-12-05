@@ -1,3 +1,4 @@
+import { assertThemeStats } from "../theme/assert-stats.js";
 import type { JsonObject } from "../theme/json.js";
 import type { ThemeDefinition, ThemeStats } from "../theme/schema.js";
 import { applyChartLayout, type PlotLayout } from "../layout/chart-layout.js";
@@ -46,6 +47,7 @@ function boundMotionTiming(option: JsonObject): JsonObject {
  * @param stats 已派生的图表统计
  * @param layout 宿主显式启用的布局档位与宽度
  * @returns 新的渲染选项，保留显式底色并按模式控制动效
+ * @throws TypeError 统计对象不符合 ThemeStats 契约
  * @throws EChartsFenceError 预设的管线输出不通过安全校验时抛出
  */
 export function prepareChartRenderOptions(
@@ -55,6 +57,7 @@ export function prepareChartRenderOptions(
   stats: ThemeStats,
   layout?: PlotLayout
 ): Record<string, unknown> {
+  assertThemeStats(stats);
   const themedOption = styleChartOption(rawOption, theme, stats, layout);
   const exportBg = theme?.tokens.colors?.exportBg;
   const option = outputMode !== "interactive" &&

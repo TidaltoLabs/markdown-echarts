@@ -43,6 +43,7 @@ export function assertInjectedKeysAllowed(option: JsonObject): void {
  * @param definition preset 主题定义
  * @param stats 从 option 派生的预分析统计
  * @returns 变换后的新 option
+ * @throws TypeError 统计对象不符合 ThemeStats 契约
  * @throws EChartsFenceError 管线注入白名单外的键或主题样式不安全时抛出
  */
 export function applyThemePreset(

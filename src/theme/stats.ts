@@ -65,7 +65,7 @@ function datasetCategoryCount(option: JsonObject): number {
  * @param option 已通过安全校验的 option
  * @returns 预分析统计
  */
-export function deriveThemeStats(option: JsonObject): Required<ThemeStats> {
+export function deriveThemeStats(option: JsonObject): ThemeStats {
   const series = Array.isArray(option.series)
     ? option.series.filter(isJsonObject)
     : [];

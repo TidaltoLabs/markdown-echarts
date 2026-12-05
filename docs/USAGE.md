@@ -416,6 +416,27 @@ markdown.use(markdownItECharts, {
 3. 注册该系列的语义验证器；
 4. 增加有效、缺少数据、错误数据结构和真实 SVG 渲染测试。
 
+## ThemeStats 迁移
+
+`0.5.0` 的 `ThemeStats` 要求完整统计。早期手工构造的统计需改用 `deriveThemeStats`，将同一份已通过安全及语义校验的原始 option 用于派生和布局。
+
+```ts
+import {
+  applyChartLayout,
+  deriveThemeStats
+} from "@tidaltolabs/markdown-echarts";
+
+const stats = deriveThemeStats(validatedOption);
+const option = applyChartLayout(themedOption, validatedOption, stats, {
+  mode: "card",
+  width: 540
+});
+```
+
+直接调用 `applyThemePreset`、`runPipeline`、`applyChartLayout`、`computeExpandedChartDimensions` 或 `/browser` 的 `prepareChartRenderOptions` 时，传入该派生对象。TypeScript 会检查必填字段，其中 `hasCartesianAxes`、`hasDualYAxis`、`hasRightYAxis`、`preferItemTooltip` 为只读布尔值。JavaScript 会收到含具体路径的 `TypeError`，例如 `stats.hasRightYAxis`。
+
+`prepareInteractiveChartOption`、`renderEChartsBlock` 和 `renderEChartsBlocks` 在库内派生统计，宿主可沿用原有调用。存量 Markdown 围栏继续使用当前协议。
+
 ## API 参考
 
 ### `@tidaltolabs/markdown-echarts`（Markdown 侧）

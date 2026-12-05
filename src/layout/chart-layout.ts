@@ -1,4 +1,5 @@
 import type { JsonValue } from "../protocol.js";
+import { assertThemeStats } from "../theme/assert-stats.js";
 import {
   ensureObject,
   isCategoryAxis,
@@ -253,6 +254,7 @@ function styleAxes(
  * @param stats 从围栏数据派生的统计
  * @param layout 宿主传入的显示尺寸与档位
  * @returns 新的引擎配置
+ * @throws TypeError 统计对象不符合 ThemeStats 契约
  */
 export function applyChartLayout(
   option: JsonObject,
@@ -260,6 +262,7 @@ export function applyChartLayout(
   stats: ThemeStats,
   layout: PlotLayout
 ): Record<string, unknown> {
+  assertThemeStats(stats);
   const fitted = layoutTitleAndLegend(option, rawOption, layout);
   if (toObjectList(option.xAxis).length === 0 || toObjectList(option.yAxis).length === 0) return fitted;
   const { fontSize: configuredSize } = ensureObject(option.textStyle);

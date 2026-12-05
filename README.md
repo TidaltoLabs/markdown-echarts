@@ -417,6 +417,8 @@ const option = prepareInteractiveChartOption(validatedOption, {
 `autoBarLabels: "all-bars"` 可为柱折图补柱形标签，并复用预设的错层保护。
 `applyChartLayout` 也可单独用于主题处理后的最终布局。
 
+从 `0.5.0` 起，显式接收 `ThemeStats` 的入口要求完整统计。请从已校验的原始 option 调用 `deriveThemeStats`，供主题、布局和尺寸计算复用。 [迁移指南](docs/USAGE.md#themestats-迁移)
+
 ## 安全边界
 
 默认策略会拒绝：

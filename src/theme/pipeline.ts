@@ -1,6 +1,6 @@
+import { assertThemeStats } from "./assert-stats.js";
 import { cloneJsonValue, type JsonObject } from "./json.js";
 import type { PresetThemeDefinition, ThemeStats } from "./schema.js";
-import { deriveThemeStats } from "./stats.js";
 
 /** 管线上下文：主题定义与预分析统计 */
 export interface ThemePipelineContext {
@@ -27,26 +27,6 @@ export interface ThemePipelineStage {
   apply(option: JsonObject, context: ThemePipelineContext): JsonObject;
 }
 
-/** 兼容旧调用方，按原始 option 补齐缺省统计并保留已有字段。 */
-function completeContext(option: JsonObject, context: ThemePipelineContext): ThemePipelineContext {
-  const { stats } = context;
-  const { hasCartesianAxes, hasDualYAxis, hasRightYAxis, preferItemTooltip } = stats;
-  if ([hasCartesianAxes, hasDualYAxis, hasRightYAxis, preferItemTooltip].every((value) => typeof value === "boolean")) {
-    return context;
-  }
-  const defaults = deriveThemeStats(option);
-  return {
-    ...context,
-    stats: {
-      ...stats,
-      hasCartesianAxes: hasCartesianAxes ?? defaults.hasCartesianAxes,
-      hasDualYAxis: hasDualYAxis ?? defaults.hasDualYAxis,
-      hasRightYAxis: hasRightYAxis ?? defaults.hasRightYAxis,
-      preferItemTooltip: preferItemTooltip ?? defaults.preferItemTooltip
-    }
-  };
-}
-
 /**
  * 按 order 串行执行管线阶段。
  * 入口深拷贝一次，保证调用方的 option 不被修改。
@@ -55,17 +35,18 @@ function completeContext(option: JsonObject, context: ThemePipelineContext): The
  * @param option 已通过安全校验的 option
  * @param context 管线上下文
  * @returns 变换后的新 option
+ * @throws TypeError 管线上下文缺少完整的派生统计
  */
 export function runPipeline(
   stages: readonly ThemePipelineStage[],
   option: JsonObject,
   context: ThemePipelineContext
 ): JsonObject {
+  assertThemeStats(context.stats);
   const ordered = [...stages].sort((a, b) => a.order - b.order);
-  const completed = completeContext(option, context);
   let current = cloneJsonValue(option) as JsonObject;
   for (const stage of ordered) {
-    current = stage.apply(current, completed);
+    current = stage.apply(current, context);
   }
   return current;
 }

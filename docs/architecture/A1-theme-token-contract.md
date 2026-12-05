@@ -1,7 +1,7 @@
 ---
 title: A1 · Theme Token 契约
 type: architecture
-status: draft-v1.5
+status: draft-v1.7
 updated: 2026-12-05
 related:
   - "[[ROADMAP]]"
@@ -15,6 +15,7 @@ related:
   - "[[M01-builtin-themes]]"
   - "[[M02-custom-themes]]"
   - "[[M03-render-control]]"
+  - "[[M04-strict-theme-stats]]"
   - "[[D9-render-mode-policy]]"
   - "[[D10-static-render-outputs]]"
 ---
@@ -32,6 +33,10 @@ related:
 > **v1.4 校准**记录 M03 确认的浏览器输出与动效边界，见 §十一。
 >
 > **v1.5 校准**记录 `0.4.1` 的坐标系统计和防遮挡规则，见 §十二。
+>
+> **v1.6 校准**记录 `0.4.2` 的公共布局入口，见 §十三。
+>
+> **v1.7 校准**记录 `0.5.0` 的严格派生统计契约，见 §十四。
 
 ## 一、设计约束
 
@@ -437,7 +442,7 @@ export type ThemeDefinition = z.infer<typeof themeDefinitionSchema>;
 
 ### 4.4 管线上下文（派生结构与渲染选项）
 
-以下两类**不是主题契约**，不进 YAML，也不参与 zod 校验：
+以下两类属于宿主调用上下文。YAML 继续使用围栏协议，`ThemeStats` 由主题和布局入口单独校验。
 
 ```ts
 /** 管线预分析派生结构：从 option 派生，不依赖容器（C27） */
@@ -446,8 +451,14 @@ export interface ThemeStats {
   categoryCount: number;
   /** 是否含柱图系列 */
   hasBarSeries: boolean;
+  /** 是否声明直角坐标轴 */
+  readonly hasCartesianAxes: boolean;
+  /** 是否声明多个 Y 轴 */
+  readonly hasDualYAxis: boolean;
   /** 是否含饼图或雷达图系列 */
   hasPieOrRadar: boolean;
+  /** 是否存在右侧 Y 轴 */
+  readonly hasRightYAxis: boolean;
   /** 原配置是否已声明 title */
   hasTitle: boolean;
   /** 数值轴是否声明了 name */
@@ -458,6 +469,8 @@ export interface ThemeStats {
   maxCategoryUnits: number;
   /** 最长 X 轴 name 的字符宽单位 */
   maxXAxisNameUnits: number;
+  /** 是否默认按数据项提示 */
+  readonly preferItemTooltip: boolean;
   /** 系列数量 */
   seriesCount: number;
 }
@@ -656,7 +669,7 @@ Node ESM、TypeScript NodeNext、Vite 7 和 Vite 8 导入验证见 [[M02-custom-
 | `hasRightYAxis` | 存在显式右轴，或第二个 Y 轴未显式设为左侧。 |
 | `preferItemTooltip` | 缺少直角坐标轴，或直角坐标系列中没有柱图、折线、箱线图和 K 线。 |
 
-`deriveThemeStats` 始终返回完整统计。`ThemeStats` 作为管线输入时兼容 `0.4.0` 的手工对象，`runPipeline` 按原始 option 补齐缺省的新增字段并保留已提供的值。
+在 `0.4.x` 中，`deriveThemeStats` 已返回完整统计，`runPipeline` 按原始 option 为旧手工对象补齐缺省的新增字段。`0.5.0` 契约见十四节。
 
 | # | 约束 | 类型 | 来源 |
 |---|---|---|---|
@@ -671,3 +684,9 @@ Node ESM、TypeScript NodeNext、Vite 7 和 Vite 8 导入验证见 [[M02-custom-
 展开态字号、字体和位置按原始 option 区分显式字段与主题默认值。图例和标签的显式位置沿用 C37 的防遮挡例外。自动补入的组合图标签沿用预设错层和颜色，横向条形的自动位置由预设决定。
 
 Stage 400a 在缺少直角坐标轴时跳过网格默认值，右侧数值 Y 轴默认向右对齐。Stage 300 按 `preferItemTooltip` 设定 `trigger` 默认值，在 C37 范围内处理顶部图例。两项变换复用既有的 option、Token 和安全阶段。
+
+## 十四、M04 严格派生统计校准（v1.7）
+
+C27 自 `0.5.0` 起要求完整 `ThemeStats`。四个坐标与提示行为字段均为必填只读布尔值。公开入口先校验各布尔字段及有限数值字段，缺失或错误类型抛出注明路径的 `TypeError`。管线以原对象消费通过校验的统计，派生职责集中在 `deriveThemeStats`。 [迁移指南](../USAGE.md#themestats-迁移)
+
+浏览器图表块和高层交互入口继续在库内派生统计。C25 的尺寸与输出模式仍由宿主提供，围栏归一化、主题安全阶段与局部错误占位沿用既有契约。验收见 [[M04-strict-theme-stats]]。
