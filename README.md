@@ -387,6 +387,36 @@ Chromium `page.pdf()`。
 ECharts 围栏使用专用 `figure.md-echarts` DOM，不会套用普通代码围栏的
 `pre.md-fences` 样式。
 
+### 宿主自管图表实例
+
+宿主自行创建或更新 ECharts 实例时，可以把已校验的 option 交给纯布局入口。
+
+```ts
+import {
+  computeExpandedChartDimensions,
+  deriveThemeStats,
+  planPngSampling,
+  prepareInteractiveChartOption
+} from "@tidaltolabs/markdown-echarts";
+
+const dimensions = computeExpandedChartDimensions(deriveThemeStats(validatedOption));
+const sampling = planPngSampling(dimensions);
+const option = prepareInteractiveChartOption(validatedOption, {
+  theme: "aurora-glass",
+  layout: { mode: "expanded", width: sampling.width, fontFamily: "PingFang SC, sans-serif" }
+});
+```
+
+这些函数可以在 Node 中运行。配置包含库在布局阶段生成的类目折行函数，
+可直接交给图表实例。宿主使用 native 或语义主题时，继续在 ECharts
+初始化阶段传入相应的引擎主题。
+
+展开态默认给低密纯柱图补数值标签，并关闭全局和系列动画。使用
+`layout.autoBarLabels: false`、`layout.scaleExpandedChrome: false` 或
+`disableAnimationOnExpanded: false` 可保留对应的原有行为。预设的
+`autoBarLabels: "all-bars"` 可为柱折图补柱形标签，并复用预设的错层保护。
+`applyChartLayout` 也可单独用于主题处理后的最终布局。
+
 ## 安全边界
 
 默认策略会拒绝：

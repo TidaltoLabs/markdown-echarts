@@ -1,4 +1,7 @@
 export * from "./dom-contract.js";
+export { applyChartLayout, type PlotLayout } from "./layout/chart-layout.js";
+export * from "./layout/expanded-dimensions.js";
+export { prepareInteractiveChartOption, type PrepareInteractiveChartOptions } from "./layout/interactive-option.js";
 export * from "./markdown-it-plugin.js";
 export * from "./normalize-spec.js";
 export * from "./parse-yaml.js";
@@ -13,3 +16,4 @@ export * from "./theme/registry.js";
 export { assertSafeNativeTheme, assertSafeExtraCssText } from "./theme/sanitize.js";
 export * from "./theme/schema.js";
 export * from "./theme/stats.js";
+export { defaultTitleTop, pixelPosition, legendPlacement, safeLegendTop, keepLegendBelowTitle } from "./theme/title-legend-layout.js";

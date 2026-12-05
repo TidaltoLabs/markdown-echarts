@@ -76,3 +76,4 @@ updated: 2026-12-05
 | C35 | 静态模式关闭全局与系列动画 | 工程 | [[A1-theme-token-contract]] §十一 |
 | C36 | 静态底色、画布尺寸与 PNG 体积边界 | 工程 | [[A1-theme-token-contract]] §十一 |
 | C37 | 顶部图例和组合图柱形标签的防遮挡例外 | 工程 | [[A1-theme-token-contract]] §十二 |
+| C38 | 公共纯布局与浏览器冻结分层，展开态处理顺序 | 工程 | [[A1-theme-token-contract]] §十三 |

@@ -27,12 +27,13 @@ function axisLabels(axis: JsonObject): string[] {
   }
   const labels: string[] = [];
   for (const item of data) {
-    if (typeof item === "string" && item.length > 0) {
-      labels.push(item);
+    const value = isJsonObject(item) ? item.value : item;
+    if (typeof value === "string" && value.length > 0) {
+      labels.push(value);
       continue;
     }
-    if (typeof item === "number" || typeof item === "boolean") {
-      labels.push(String(item));
+    if (typeof value === "number" || typeof value === "boolean") {
+      labels.push(String(value));
     }
   }
   return labels;

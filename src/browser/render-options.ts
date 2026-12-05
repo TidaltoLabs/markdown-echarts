@@ -1,7 +1,7 @@
 import type { JsonObject } from "../theme/json.js";
-import { applyThemePreset } from "../theme/preset.js";
 import type { ThemeDefinition, ThemeStats } from "../theme/schema.js";
-import { applyChartLayout, type PlotLayout } from "./layout.js";
+import { applyChartLayout, type PlotLayout } from "../layout/chart-layout.js";
+import { styleChartOption } from "../layout/interactive-option.js";
 import type { EChartsOutputMode } from "./types.js";
 
 const maxMotionTimeMs = 5_000;
@@ -55,10 +55,7 @@ export function prepareChartRenderOptions(
   stats: ThemeStats,
   layout?: PlotLayout
 ): Record<string, unknown> {
-  const preset = theme?.kind === "preset" ? theme : undefined;
-  const themedOption = preset
-    ? applyThemePreset(rawOption, preset, stats)
-    : rawOption;
+  const themedOption = styleChartOption(rawOption, theme, stats, layout);
   const exportBg = theme?.tokens.colors?.exportBg;
   const option = outputMode !== "interactive" &&
     exportBg !== undefined &&
@@ -68,7 +65,7 @@ export function prepareChartRenderOptions(
 
   // 关闭动效时同样覆写系列，防止系列显式开关让静态输出停在中间帧。
   const series = option.series as JsonObject[];
-  const adjusted = outputMode === "interactive" && preset && option.animation === true
+  const adjusted = outputMode === "interactive" && theme?.kind === "preset" && option.animation === true
     ? { ...boundMotionTiming(option), series: series.map(boundMotionTiming) }
     : { ...option, ...disabledMotion, series: series.map((item) => ({ ...item, ...disabledMotion })) };
   return layout ? applyChartLayout(adjusted, rawOption, stats, layout) : adjusted;
