@@ -17,7 +17,8 @@ import { defaultEChartsEngine } from "./engine.js";
 import {
   computeExpandedChartDimensions,
   freezeEChartsPng,
-  planPngSampling
+  planPngSampling,
+  type ChartDimensions
 } from "./freeze-png.js";
 import { freezeEChartsSvg } from "./freeze-svg.js";
 import { prepareChartRenderOptions } from "./render-options.js";
@@ -162,7 +163,7 @@ type ChartSession = {
 } | {
   instance: EChartsInstanceLike;
   outputMode: Exclude<EChartsOutputMode, "interactive">;
-  desiredWidth?: number;
+  desiredSize?: ChartDimensions;
   freeze: (caption: string) => Node | Promise<Node>;
 };
 
@@ -202,7 +203,7 @@ async function createChartSession(
     return {
       instance,
       outputMode,
-      desiredWidth: sampling.width,
+      desiredSize: sampling,
       freeze: (caption) => freezeEChartsPng(host, instance, sampling, caption, options.timeoutMs ?? 5_000, options.signal)
     };
   }
@@ -444,9 +445,10 @@ export async function renderEChartsBlock(
     instance = chart;
     throwIfAborted(options.signal);
     const interactive = "preview" in session;
-    const width = options.targetWidth ?? (interactive ? undefined : session.desiredWidth);
+    const desiredSize = interactive ? undefined : session.desiredSize;
+    const width = options.targetWidth ?? desiredSize?.width;
     const layout = options.layoutMode && width !== undefined
-      ? { mode: options.layoutMode, width }
+      ? { mode: options.layoutMode, width, height: desiredSize?.height ?? host.clientHeight }
       : undefined;
     const option = prepareChartRenderOptions(definition.option, theme, outputMode, stats, layout);
 

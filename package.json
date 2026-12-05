@@ -1,6 +1,6 @@
 {
   "name": "@tidaltolabs/markdown-echarts",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "为 Markdown 增加安全、可验证的 ECharts YAML 围栏，并在浏览器中渲染为 SVG",
   "license": "Apache-2.0",
   "author": "TidaltoLabs",

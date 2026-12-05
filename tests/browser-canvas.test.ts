@@ -19,19 +19,20 @@ import { deriveThemeStats } from "../src/theme/stats.js";
 vi.mock("echarts/core", () => ({ init: vi.fn(), use: vi.fn() }));
 
 /** 构造可通过围栏定义和安全校验的图表占位。 */
-function makeChart() {
+function makeChart(height = 220, bottom?: string) {
   const option = {
+    ...(bottom === undefined ? {} : { grid: { bottom }, legend: { bottom: 8 } }),
     xAxis: { type: "category", data: ["甲", "乙"] },
     yAxis: { type: "value" },
     series: [{ type: "bar", data: [2, 3] }]
   };
-  const definition = { version: 1, theme: "aurora-glass", height: "220px", option };
+  const definition = { version: 1, theme: "aurora-glass", height: `${height}px`, option };
   document.body.innerHTML = '<figure class="md-echarts" data-echarts-pending="true"><div class="md-echarts-host"></div><pre class="md-echarts-definition" hidden></pre></figure>';
   const host = document.querySelector<HTMLElement>(".md-echarts-host")!;
   document.querySelector("pre")!.textContent = JSON.stringify(definition);
   Object.defineProperties(host, {
     clientWidth: { value: 400 },
-    clientHeight: { value: 220 }
+    clientHeight: { value: height }
   });
   return host;
 }
@@ -124,6 +125,29 @@ describe("Canvas 浏览器输出", () => {
     });
     expect(result?.success, result?.error?.message).toBe(true);
     expect(adapter.mock.calls[0]?.[2]).toEqual({ width: 1000, height: 680, devicePixelRatio: 1 });
+  });
+
+  it("宽幅 PNG 按离屏画布高度而不是显示容器高度处理百分比边距", async () => {
+    makeChart(550, "8%");
+    const { engine, adapter, setOption } = fakeCanvasEngine();
+    const [result] = await renderEChartsBlocks(document, {
+      outputMode: "png-image", canvasEngine: engine, layoutMode: "expanded"
+    });
+    expect(result?.success, result?.error?.message).toBe(true);
+    expect(adapter.mock.calls[0]?.[2]).toMatchObject({ height: 935 });
+    expect(setOption.mock.calls[0]?.[0]).toMatchObject({ grid: { bottom: "8%" } });
+  });
+
+  it("交互 Canvas 按显示容器真实高度保护底部图例", async () => {
+    makeChart(220, "20%");
+    const { engine, setOption } = fakeCanvasEngine();
+    const [result] = await renderEChartsBlocks(document, {
+      outputMode: "interactive", interactiveRenderer: "canvas", canvasEngine: engine,
+      layoutMode: "card", targetWidth: 400
+    });
+    expect(result?.success, result?.error?.message).toBe(true);
+    expect(setOption.mock.calls[0]?.[0]).toMatchObject({ grid: { bottom: 54 } });
+    disposeEChartsBlocks(document);
   });
 
   it.each([0, Number.NaN])("拒绝无效的目标宽度 %s", async (targetWidth) => {

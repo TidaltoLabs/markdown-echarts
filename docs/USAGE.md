@@ -321,6 +321,8 @@ markdown.use(markdownItECharts, {
 
 返回值 `EChartsBlockRenderOutcome` 包含 `element`、`outputMode`、`success`、`durationMs`，以及可选的 `error` 与 `instance`。
 
+启用布局时，SVG 和交互 Canvas 使用显示容器的逻辑高度，静态 PNG 使用离屏画布采样前的逻辑高度。直接调用 `applyChartLayout`、`prepareInteractiveChartOption` 或 `prepareChartRenderOptions` 的宿主可在 `PlotLayout.height` 提供画布高度。遇到可见标题或图例时，过小的垂直 `grid` 边距会提升到对应留白下限。足够的百分比与像素字符串保留原单位。
+
 ### 宿主选择静态输出或网页交互
 
 同一份围栏可用于两种宿主路径。文档预览传入静态模式，网页交互传入渲染器与逻辑宽度。重新渲染整个容器时先用 Markdown 生成新的占位节点，单个已有占位可调用 `renderEChartsBlock`。

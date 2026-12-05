@@ -140,6 +140,18 @@ test("宿主启用紧凑布局后，长中文类目标签折行且仍位于 SVG 
   expect(Math.min(...boxes.flat()), JSON.stringify(boxes)).toBeGreaterThanOrEqual(-1);
 });
 
+test("紧凑图表的百分比底边距为类目标签和底部图例留出空间", async ({ page }) => {
+  const charts = await openGallery(page, "?mode=interactive&scenario=bottom-margin&targetWidth=540");
+  const diagrams = charts.locator("svg");
+  await expect(diagrams).toHaveCount(2);
+  for (const svg of await diagrams.all()) {
+    const category = await svg.getByText("Central", { exact: true }).boundingBox();
+    const legend = await svg.getByText("Revenue", { exact: true }).boundingBox();
+    expect(category).not.toBeNull();
+    expect(legend!.y).toBeGreaterThan(category!.y + category!.height);
+  }
+});
+
 for (const mode of ["card", "expanded"]) {
   test(`双轴柱线图在 ${mode} 布局中分开标题、图例与标签`, async ({ page }) => {
     const charts = await openGallery(page, `?scenario=dual-axis&layoutMode=${mode}&targetWidth=485`);

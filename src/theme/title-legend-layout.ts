@@ -15,7 +15,7 @@ export function pixelPosition(value: JsonValue | undefined): number | undefined 
 }
 
 /** 读取百分比位置，容器尺寸由运行时决定。 */
-function percentPosition(value: JsonValue | undefined): number | undefined {
+export function percentPosition(value: JsonValue | undefined): number | undefined {
   return typeof value === "string" && percentPattern.test(value)
     ? Number.parseFloat(value)
     : undefined;

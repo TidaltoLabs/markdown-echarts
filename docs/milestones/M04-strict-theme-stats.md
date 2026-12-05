@@ -5,7 +5,7 @@ status: completed
 milestone: M04
 version_range: 0.5.z
 target_version: 0.5.0
-updated: 2026-12-05
+updated: 2026-12-06
 related:
   - "[[ROADMAP]]"
   - "[[M03-public-layout-042]]"
@@ -72,3 +72,18 @@ related:
 - `0.5.0` 候选压缩包通过独立 npm 安装、锁文件摘要、已安装声明类型、主入口与浏览器入口、CSS、主题 CLI 和实际 Chromium 组合图验证。迁移方法见[使用指南](../USAGE.md#themestats-迁移)。
 
 2026-12-05 用户确认包级验收。发布提交合并前通过全平台 CI，合并后以 `v0.5.0` 注释标签触发打包。npm 发布使用该工作流核验的压缩包，并从 registry 独立安装复验严格契约。下游正式包及 MorphDoc `0.7.0` 的门禁见 §七。
+
+## 十、0.5.1 网格边距维护
+
+以 `v0.5.0`（`df3e597`）和 MorphDoc `v0.7.0` 为基线。用户已确认本轮发布范围及 MorphDoc 的定向传递依赖覆盖。
+
+| 调研项 | 结论 |
+| --- | --- |
+| 复用 | `src/layout/chart-layout.ts` 的网格边距下限与 `src/theme/title-legend-layout.ts` 的定位解析及可见图例判定。 |
+| 接口变化 | `PlotLayout.height` 可选。浏览器 SVG 使用显示容器高度，PNG 使用实际离屏画布逻辑高度。 |
+| 契约 | 遵循 [[A1-theme-token-contract]] C25、C27 和 C38。显示尺寸由宿主或浏览器渲染入口提供，严格统计继续从 option 派生。 |
+| 既有决策 | [[D5-layout-layering]] 和 [[D9-render-mode-policy]]。本次复用库内解析，并以现有 ECharts 及 Chromium 夹具验证，无需新增外部调研。 |
+
+测试覆盖过小和充足的百分比、像素字符串、不同高度、多网格、显式特殊值和真实 SVG 底部图例几何。沿用逐文件覆盖率与正式包独立安装门禁。MorphDoc `0.7.1` 通过定向覆盖分页图表适配器的传递依赖，使预览及导出共用同一图表实例，并用 `0.7.0` 样例对照。
+
+2026-12-06，macOS 与 Linux x64 通过 499 项测试、逐文件覆盖率门禁和构建。Linux Chromium 的 20 项测试通过，三张既有截图基准匹配，新增用例检查底部图例与类目标签的实际位置。独立候选包通过已安装类型、CSS、主题 CLI 及 Chromium 布局验证。
