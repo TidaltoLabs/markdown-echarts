@@ -93,6 +93,36 @@ test("宽幅 PNG 在像素预算内降档并可由 Chromium 解码", async ({ pa
   await expect(charts.locator("canvas, svg")).toHaveCount(0);
 });
 
+test("横向多类目围栏自动增高，交付可解码的展开态 PNG", async ({ page }) => {
+  const charts = await openGallery(page, "?mode=png-image&scenario=wide-horizontal");
+  const image = charts.locator('figure[data-echarts-rendered="png-image"] img');
+  const size = await image.evaluate(async (node: HTMLImageElement) => {
+    await node.decode();
+    return [node.naturalWidth, node.naturalHeight];
+  });
+  expect(size).toEqual([5440, 3024]);
+});
+
+test("交互宿主直接消费公开布局，标签和扩展后的标题图例均可读", async ({ page }, testInfo) => {
+  await page.goto(`${gallery}public-layout.html`);
+  const charts = page.locator("#charts");
+  await expect(charts).toHaveAttribute("data-state", "ready");
+  const column = charts.locator("#columns svg");
+  const combo = charts.locator("#combo svg");
+  for (const svg of [column, combo]) {
+    await expect(svg.getByText("B 51", { exact: true })).toBeVisible();
+    const title = svg.getByText("Quarterly revenue", { exact: true });
+    await expect(title).toHaveCSS("font-size", "18px");
+    const subtitle = await svg.getByText("Report", { exact: true }).boundingBox();
+    const legend = await svg.getByText("Revenue", { exact: true }).boundingBox();
+    expect(legend!.y).toBeGreaterThan(subtitle!.y + subtitle!.height);
+  }
+  const line = await combo.getByText("L 51", { exact: true }).first().boundingBox();
+  const bar = await combo.getByText("B 51", { exact: true }).boundingBox();
+  expect(bar!.y).toBeGreaterThan(line!.y + line!.height);
+  await charts.screenshot({ path: testInfo.outputPath("expanded-layout.png") });
+});
+
 test("宿主启用紧凑布局后，长中文类目标签折行且仍位于 SVG 内", async ({ page }) => {
   const charts = await openGallery(page, "?mode=interactive&scenario=layout&targetWidth=320");
   const svg = charts.locator("svg");

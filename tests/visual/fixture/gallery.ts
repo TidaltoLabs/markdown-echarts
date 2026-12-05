@@ -148,6 +148,7 @@ const markdown = new MarkdownIt().use(markdownItECharts);
 const charts = document.querySelector<HTMLElement>("#charts")!;
 const dispose = document.querySelector<HTMLButtonElement>("#dispose")!;
 const themes = ["vintage", "dark-classic", "aurora-glass", "midnight-glass", "editorial"];
+const scenario = query.get("scenario");
 
 let source: string;
 if (query.get("scenario") === "compatibility") {
@@ -160,6 +161,13 @@ if (query.get("scenario") === "compatibility") {
   source = flowFences();
 } else if (query.get("scenario") === "hierarchy-and-scatter") {
   source = hierarchyAndScatterFences();
+} else if (scenario === "wide-horizontal") {
+  const categories = Array.from({ length: 20 }, (_, index) => `Category ${index + 1}`);
+  source = seriesFence("aurora-glass", "Expanded horizontal chart", `  xAxis: { type: value }
+  yAxis: { type: category, data: ${JSON.stringify(categories)} }
+  series:
+    - type: bar
+      data: ${JSON.stringify(categories.map((_, index) => index + 1))}`);
 } else if (outputMode === "inline-svg") {
   source = themes.map((theme) => chartFence(theme, theme)).join("")
     + chartFence("dark", "dark");
@@ -191,7 +199,9 @@ if (query.get("scenario") === "motion") {
   requestAnimationFrame(sample);
 }
 const requestedWidth = query.get("targetWidth");
-const layoutMode = query.get("scenario") === "wide" || query.get("layoutMode") === "expanded" ? "expanded" : "card";
+const layoutMode = scenario === "wide" || scenario === "wide-horizontal" || query.get("layoutMode") === "expanded"
+  ? "expanded"
+  : "card";
 if (query.get("scenario") === "layout") {
   charts.style.width = "320px";
   charts.style.gridTemplateColumns = "minmax(0, 1fr)";
@@ -200,7 +210,8 @@ const outcomes = await renderEChartsBlocks(charts, {
   outputMode,
   concurrency: 1,
   ...(query.get("renderer") === "canvas" ? { interactiveRenderer: "canvas" as const } : {}),
-  ...(requestedWidth ? { layoutMode, targetWidth: Number(requestedWidth) } : {})
+  ...(requestedWidth ? { layoutMode, targetWidth: Number(requestedWidth) } : {}),
+  ...(scenario === "wide-horizontal" ? { layoutMode } : {})
 });
 charts.dataset.state = outcomes.every(({ success }) => success) ? "ready" : "error";
 

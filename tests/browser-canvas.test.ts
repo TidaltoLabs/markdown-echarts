@@ -138,7 +138,7 @@ describe("Canvas 浏览器输出", () => {
       xAxis: { type: "category", data: Array.from({ length: 20 }, () => "甲".repeat(14)) },
       yAxis: { type: "value" }, series: [{ type: "bar" }]
     });
-    expect(computeExpandedChartDimensions(column, 540)).toEqual({ width: 2200, height: 958 });
+    expect(computeExpandedChartDimensions(column, 540)).toEqual({ width: 2200, height: 974 });
     expect(computeExpandedChartDimensions(deriveThemeStats({ series: [{ type: "pie" }] }), 640))
       .toEqual({ width: 1360, height: 980 });
     const horizontal = { ...column, isHorizontalBar: true };

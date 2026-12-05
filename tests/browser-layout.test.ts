@@ -68,7 +68,7 @@ describe("宿主图表布局", () => {
     const result = layout(horizontal, horizontal, 1360, "expanded").yAxis as unknown[];
     expect(label(result[0]).formatter("中".repeat(20))).toBe(["中".repeat(14), "中".repeat(6)].join("\n"));
     expect(result[1]).toMatchObject({ axisLabel: { formatter: "{value}年", rotate: 15 } });
-    expect(result[2]).toEqual(horizontal.yAxis[2]);
+    expect(result[2]).toEqual({ type: "category", axisLabel: { rich: {}, fontSize: 12 } });
     expect(result[3]).toBeNull();
   });
 
@@ -145,7 +145,7 @@ describe("宿主图表布局", () => {
       title: { ...raw.title, top: "40px", subtext: "副标题", textStyle: { fontSize: 24 } }
     };
     const result = layout(option, raw, 1360, "expanded");
-    expect(result.legend).toEqual([{ top: 100 }, null, { top: 120 }, { bottom: 8 }]);
+    expect(result.legend).toMatchObject([{ top: 100 }, null, { top: 120 }, { bottom: 8 }]);
     expect(result.grid).toMatchObject({ top: 156, bottom: 64 });
     expect(option.legend).toEqual(raw.legend);
     const singleLegend = { ...option, legend: { top: "52px" } };

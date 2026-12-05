@@ -1,55 +1,17 @@
 import { echartsDomContract } from "../dom-contract.js";
-import type { ThemeStats } from "../theme/schema.js";
+import type { PngSampling } from "../layout/expanded-dimensions.js";
 import type { EChartsCanvasInstanceLike } from "./types.js";
 
-const maxPngPixels = 32_000_000;
+export {
+  computeExpandedChartDimensions,
+  planPngSampling,
+  type ChartDimensions,
+  type PngSampling,
+  type PngSamplingPlan
+} from "../layout/expanded-dimensions.js";
+
 const maxPngBytes = 8 * 1024 * 1024;
 const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
-
-interface ChartDimensions {
-  width: number;
-  height: number;
-}
-
-export interface PngSampling extends ChartDimensions {
-  pixelRatio: number;
-}
-
-/**
- * 由图表统计与宿主的原始高度计算宽幅 PNG 的逻辑尺寸。
- * @param stats 归一化图表的统计
- * @param baseHeight 普通图表的逻辑高度
- * @returns 经过宽幅尺寸范围约束的画布
- */
-export function computeExpandedChartDimensions(stats: ThemeStats, baseHeight: number): ChartDimensions {
-  const categoryWidth = Math.max(92, Math.round(Math.min(stats.maxCategoryUnits, 14) * 14 + 28));
-  const columnChart = stats.hasBarSeries && !stats.isHorizontalBar;
-  const width = columnChart
-    ? Math.min(2200, Math.max(1360, stats.categoryCount * categoryWidth + 140))
-    : 1360;
-  const extraHeight = stats.hasTitle ? 40 : 0;
-  return { width, height: Math.min(980, Math.max(680, Math.round(baseHeight * 1.7 + extraHeight))) };
-}
-
-/**
- * 在分配画布前选择满足像素预算的最高采样倍率。
- * @param dimensions 宿主逻辑尺寸
- * @returns 整数逻辑宽高以及 2× 到 4× 的采样倍率
- * @throws Error 尺寸非法或最低倍率仍超过像素预算时抛出
- */
-export function planPngSampling(dimensions: ChartDimensions): PngSampling {
-  const width = Math.round(dimensions.width);
-  const height = Math.round(dimensions.height);
-  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) {
-    throw new Error("PNG 导出需要有效的图表尺寸");
-  }
-  for (let pixelRatio = 4; pixelRatio >= 2; pixelRatio -= 0.5) {
-    if (Math.floor(width * pixelRatio) * Math.floor(height * pixelRatio) <= maxPngPixels) {
-      return { width, height, pixelRatio };
-    }
-  }
-  throw new Error("PNG 导出超过像素上限");
-}
 
 /**
  * 等待浏览器编码 PNG，确保取消和超时时不会遗留监听。
