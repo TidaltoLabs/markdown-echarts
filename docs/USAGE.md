@@ -323,6 +323,8 @@ markdown.use(markdownItECharts, {
 
 启用布局时，SVG 和交互 Canvas 使用显示容器的逻辑高度，静态 PNG 使用离屏画布采样前的逻辑高度。直接调用 `applyChartLayout`、`prepareInteractiveChartOption` 或 `prepareChartRenderOptions` 的宿主可在 `PlotLayout.height` 提供画布高度。遇到可见标题或图例时，过小的垂直 `grid` 边距会提升到对应留白下限。足够的百分比与像素字符串保留原单位。
 
+桑基图、矩形树图和漏斗图可在同一布局入口避让可见标题与顶部图例。布局只补充各系列缺省的位置，系列显式位置或尺寸优先。默认向右显示的桑基图节点及漏斗图外侧标签依画布宽度预留空间。矩形树图保留面包屑所需的底边距。
+
 ### 宿主选择静态输出或网页交互
 
 同一份围栏可用于两种宿主路径。文档预览传入静态模式，网页交互传入渲染器与逻辑宽度。重新渲染整个容器时先用 Markdown 生成新的占位节点，单个已有占位可调用 `renderEChartsBlock`。

@@ -2,7 +2,7 @@
 title: 调研索引
 type: index
 status: active
-updated: 2026-12-04
+updated: 2026-12-06
 ---
 
 # 调研索引
@@ -16,3 +16,4 @@ updated: 2026-12-04
 | 03 | [[03-theme-build-integration]] | M02 设计评审 | completed | 核对 CLI、Vite、webpack、`tsc` 和 MorphDoc 的构建次序，以及 Zod 默认值与继承的关系 |
 | 04 | [[04-test-release-baselines]] | M01 验收 | completed | Vitest 逐文件门禁，固定 Linux Chromium 截图验收，标签触发的版本正文与打包产物校验 |
 | 05 | [[05-render-output-preflight]] | M03 前置调研 | completed | 双平台 Chromium 实测宽幅 PNG，Node 22/26 验证无 DOM SSR 和静态 SVG 清洗 |
+| 06 | [[06-non-cartesian-bounds]] | M04 维护迭代 | completed | 核对三类系列的原生边界，通过现有逻辑尺寸和字符宽度估算为外侧标签留白 |

@@ -108,6 +108,35 @@ function flowFences() {
         - { source: Reviewed, target: Deferred, value: 26 }`);
 }
 
+/** 将缺省边界和完整中文外侧标签一起交给图表运行时。 */
+function seriesBoundsFences() {
+  return seriesFence("aurora-glass", "Sankey bounds", `  animation: false
+  title: { text: Source availability, subtext: Recovery pipeline }
+  series:
+    - type: sankey
+      itemStyle: { color: "#21689f" }
+      data:
+        - { name: Source }
+        - { name: "数据源不可用(需运维介入)" }
+      links: [{ source: Source, target: "数据源不可用(需运维介入)", value: 10 }]`)
+    + seriesFence("aurora-glass", "Funnel bounds", `  animation: false
+  title: { text: Collection funnel, subtext: Sample results }
+  legend: { top: 6, data: [Collected] }
+  series:
+    - type: funnel
+      data:
+        - { name: "自动检查命中设备总量", value: 99, itemStyle: { color: "#316ad1" } }
+        - { name: Collected, value: 14 }`)
+    + seriesFence("aurora-glass", "Treemap bounds", `  animation: false
+  title: { text: Device groups, subtext: Relative size }
+  series:
+    - type: treemap
+      name: All devices
+      data:
+        - { name: Primary, value: 7, itemStyle: { color: "#2d9166" } }
+        - { name: Backup, value: 4 }`);
+}
+
 /** 检查层级图的分隔效果，以及深浅主题的散点填充和描边。 */
 function hierarchyAndScatterFences() {
   const hierarchy = `      data:
@@ -159,6 +188,8 @@ if (query.get("scenario") === "compatibility") {
   source = dualAxisFence("aurora-glass") + dualAxisFence("midnight-glass");
 } else if (query.get("scenario") === "flow") {
   source = flowFences();
+} else if (scenario === "series-bounds") {
+  source = seriesBoundsFences();
 } else if (query.get("scenario") === "hierarchy-and-scatter") {
   source = hierarchyAndScatterFences();
 } else if (scenario === "bottom-margin") {
@@ -209,8 +240,8 @@ const requestedWidth = query.get("targetWidth");
 const layoutMode = scenario === "wide" || scenario === "wide-horizontal" || query.get("layoutMode") === "expanded"
   ? "expanded"
   : "card";
-if (query.get("scenario") === "layout") {
-  charts.style.width = "320px";
+if (scenario === "layout" || scenario === "series-bounds") {
+  charts.style.width = scenario === "layout" ? "320px" : `${Number(requestedWidth ?? 320) + 22}px`;
   charts.style.gridTemplateColumns = "minmax(0, 1fr)";
 }
 const outcomes = await renderEChartsBlocks(charts, {

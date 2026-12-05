@@ -152,6 +152,52 @@ test("紧凑图表的百分比底边距为类目标签和底部图例留出空�
   }
 });
 
+for (const [output, layoutMode, width] of [
+  ["interactive", "card", 320], ["inline-svg", "expanded", 480]
+] as const) {
+  test(`非笛卡尔系列在 ${output} ${layoutMode} 留出标题和标签空间`, async ({ page }) => {
+    const charts = await openGallery(page, `?mode=${output}&scenario=series-bounds&targetWidth=${width}&layoutMode=${layoutMode}`);
+    const svgs = charts.locator("svg");
+    await expect(svgs).toHaveCount(3);
+    const samples = [
+      ["Recovery pipeline", "#21689f", "数据源不可用(需运维介入)"],
+      ["Collected", "#316ad1", "自动检查命中设备总量"],
+      ["Relative size", "#2d9166", "Primary"]
+    ];
+    for (const [index, [chrome, fill, label]] of samples.entries()) {
+      const svg = svgs.nth(index);
+      const chromePositions = await svg.getByText(chrome, { exact: true }).evaluateAll(nodes =>
+        nodes.map(node => node.getBoundingClientRect().bottom));
+      const shape = await svg.locator(`[fill="${fill}"]`).first().boundingBox();
+      const text = await svg.getByText(label, { exact: true }).first().boundingBox();
+      const viewport = await svg.boundingBox();
+      expect(chromePositions.length).toBeGreaterThan(0);
+      expect(shape!.y, chrome).toBeGreaterThan(Math.min(...chromePositions));
+      expect(text!.x + text!.width, label).toBeLessThan(viewport!.x + viewport!.width);
+    }
+    const treemap = svgs.nth(2);
+    const block = await treemap.locator('[fill="#2d9166"]').first().boundingBox();
+    const breadcrumb = await treemap.getByText("All devices", { exact: true }).boundingBox();
+    expect(block!.y + block!.height).toBeLessThan(breadcrumb!.y);
+  });
+}
+
+test("非笛卡尔系列导出 PNG 并保持长标签和绘图区的截图基准", async ({ page }) => {
+  const charts = await openGallery(page, "?mode=png-image&scenario=series-bounds&targetWidth=320");
+  const images = charts.locator('figure[data-echarts-rendered="png-image"] img');
+  await expect(images).toHaveCount(3);
+  for (const image of await images.all()) {
+    await expect(image).toHaveAttribute("src", /^data:image\/png;base64,/u);
+    expect(await image.evaluate(async (node: HTMLImageElement) => {
+      await node.decode();
+      return node.naturalWidth;
+    })).toBeGreaterThan(320);
+  }
+  if (process.platform === "linux" && process.arch === "x64") {
+    await expect(charts).toHaveScreenshot("series-bounds.png", { animations: "disabled" });
+  }
+});
+
 for (const mode of ["card", "expanded"]) {
   test(`双轴柱线图在 ${mode} 布局中分开标题、图例与标签`, async ({ page }) => {
     const charts = await openGallery(page, `?scenario=dual-axis&layoutMode=${mode}&targetWidth=485`);

@@ -21,6 +21,16 @@ export function percentPosition(value: JsonValue | undefined): number | undefine
     : undefined;
 }
 
+/** 将可解析的绝对像素或百分比位置换算为画布逻辑像素。 */
+export function positionPixels(value: JsonValue | undefined, span: number): number | undefined {
+  const position = typeof value === "string" ? value.trim() : value;
+  const absolute = pixelPosition(position);
+  if (absolute !== undefined) return absolute;
+  const percent = percentPosition(position);
+  const pixels = percent === undefined ? NaN : (percent / 100) * span;
+  return Number.isFinite(pixels) ? pixels : undefined;
+}
+
 /** 根据生效的定位字段识别可见图例，兼容 ECharts 的旧 y 字段。 */
 export function legendPlacement(legend: JsonObject): "top" | "bottom" | undefined {
   if (legend.show === false) return undefined;
