@@ -11,9 +11,16 @@ import type {
   ThemeColorSwatch,
   ThemeStats
 } from "../schema.js";
+import { usesCartesianCoordinates } from "../stats.js";
 
 /** 折线光晕的阴影模糊半径：规格常量，契约未暴露该字段 */
 const lineGlowShadowBlur = 10;
+const labelLayoutSeriesTypes = ["bar", "line", "scatter", "pictorialBar"];
+
+/** 补齐系列级图元样式，保留用户设置及数据项的独立样式。 */
+function withItemStyleDefaults(series: JsonObject, defaults: JsonObject): JsonObject {
+  return { ...series, itemStyle: withDefaults(ensureObject(series.itemStyle), defaults) };
+}
 
 /** 垂直线性渐变：从上到下 */
 function verticalGradient(start: string, end: string): JsonObject {
@@ -159,6 +166,46 @@ function applyRadarStyle(
   return next;
 }
 
+/** 筛选显式开启数据标签且使用直角坐标的系列。 */
+function hasCartesianLabel(series: JsonValue): series is JsonObject {
+  return isJsonObject(series) &&
+    labelLayoutSeriesTypes.some((type) => type === series.type) &&
+    usesCartesianCoordinates(series) && ensureObject(series.label).show === true;
+}
+
+/** 为多系列标签补齐防重叠配置，并沿柱形几何错开柱线标签。 */
+function applySeriesLabel(
+  series: JsonObject,
+  hasComboLabels: boolean,
+  horizontal: boolean,
+  surfaceStroke: string
+): JsonObject {
+  const next = withDefaults(series, { labelLayout: { hideOverlap: true } });
+  if (!hasComboLabels) return next;
+
+  const label = ensureObject(series.label);
+  if (series.type === "bar") {
+    const { position } = label;
+    if (position === undefined || position === "top" || position === "outside") {
+      next.label = withDefaults({ ...label, position: horizontal ? "insideLeft" : "insideBottom" }, {
+        distance: 10,
+        color: "#ffffff",
+        fontWeight: 600,
+        textShadowBlur: 3,
+        textShadowColor: "rgba(15, 23, 42, 0.35)"
+      });
+    }
+  } else if (series.type === "line") {
+    next.label = withDefaults(label, {
+      position: "top",
+      distance: 8,
+      textBorderColor: surfaceStroke,
+      textBorderWidth: 3
+    });
+  }
+  return next;
+}
+
 /**
  * Stage 200 · 系列视觉增强。
  * 按系列下标循环取色板槽位，按系列类型注入外观；
@@ -174,6 +221,11 @@ export const seriesStylerStage: ThemePipelineStage = {
     }
     const { tokens } = definition;
     const palette = tokens.colors.palette;
+    const labeledSeries = new Set(stats.hasCartesianAxes && stats.seriesCount > 1
+      ? series.filter(hasCartesianLabel)
+      : []);
+    const labeledTypes = new Set(Array.from(labeledSeries, (item) => item.type));
+    const hasComboLabels = labeledTypes.has("bar") && labeledTypes.has("line");
     return {
       ...option,
       series: series.map((item, index) => {
@@ -184,17 +236,36 @@ export const seriesStylerStage: ThemePipelineStage = {
         if (swatch === undefined) {
           return item;
         }
-        switch (item.type) {
+        const styled = labeledSeries.has(item)
+          ? applySeriesLabel(item, hasComboLabels, stats.isHorizontalBar, tokens.colors.surfaceStroke)
+          : item;
+        switch (styled.type) {
           case "bar":
-            return applyBarStyle(item, swatch, tokens);
+            return applyBarStyle(styled, swatch, tokens);
           case "line":
-            return applyLineStyle(item, swatch, tokens, stats);
+            return applyLineStyle(styled, swatch, tokens, stats);
           case "pie":
-            return applyPieStyle(item, tokens);
+            return applyPieStyle(styled, tokens);
           case "radar":
-            return applyRadarStyle(item, tokens);
+            return applyRadarStyle(styled, tokens);
+          case "funnel":
+            return withItemStyleDefaults(styled, { borderColor: tokens.colors.surfaceStroke, borderWidth: 1.5 });
+          case "treemap":
+          case "sunburst":
+            return withItemStyleDefaults(styled, { borderColor: tokens.colors.surfaceStroke, borderWidth: 1 });
+          case "sankey":
+            return {
+              ...styled,
+              lineStyle: withDefaults(ensureObject(styled.lineStyle), {
+                color: "gradient", curveness: 0.5, opacity: 0.35
+              })
+            };
+          case "scatter":
+            return withItemStyleDefaults(styled, {
+              color: swatch.solid, opacity: 0.75, borderColor: tokens.colors.surfaceStroke, borderWidth: 1
+            });
           default:
-            return item;
+            return styled;
         }
       })
     };

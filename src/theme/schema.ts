@@ -342,14 +342,21 @@ export type ThemeDefinition = z.infer<typeof themeDefinitionSchema>;
 /**
  * 管线预分析派生结构：从 option 派生，不依赖容器。
  * 契约层的图例可见判定、类目轴全量显示与布局层的倾斜换行共用。
+ * 管线兼容 0.4.0 的调用方统计对象，缺省的新字段在入口补齐。
  */
 export interface ThemeStats {
   /** 类目轴类目数 */
   categoryCount: number;
   /** 是否含柱图系列 */
   hasBarSeries: boolean;
+  /** 是否声明了直角坐标轴 */
+  readonly hasCartesianAxes?: boolean;
+  /** 是否声明了多个 Y 轴 */
+  readonly hasDualYAxis?: boolean;
   /** 是否含饼图或雷达图系列 */
   hasPieOrRadar: boolean;
+  /** 是否有显式或默认位于右侧的 Y 轴 */
+  readonly hasRightYAxis?: boolean;
   /** 原配置是否已声明 title */
   hasTitle: boolean;
   /** 数值轴是否声明了 name */
@@ -360,6 +367,8 @@ export interface ThemeStats {
   maxCategoryUnits: number;
   /** 最长 X 轴 name 的字符宽单位 */
   maxXAxisNameUnits: number;
+  /** 是否默认按数据项触发 tooltip */
+  readonly preferItemTooltip?: boolean;
   /** 系列数量 */
   seriesCount: number;
 }

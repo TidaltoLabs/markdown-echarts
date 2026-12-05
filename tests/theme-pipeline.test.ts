@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EChartsFenceError, type JsonValue } from "../src/protocol.js";
+import { EChartsFenceError, supportedEChartsSeriesTypes, type JsonValue } from "../src/protocol.js";
 import type { JsonObject } from "../src/theme/json.js";
 import {
   runPipeline,
@@ -12,13 +12,14 @@ import {
   presetStages
 } from "../src/theme/preset.js";
 import { resolveTheme } from "../src/theme/registry.js";
-import type { PresetThemeDefinition } from "../src/theme/schema.js";
+import type { PresetThemeDefinition, ThemeStats } from "../src/theme/schema.js";
 import { deriveThemeStats } from "../src/theme/stats.js";
 import { axisStyleStage } from "../src/theme/stages/axis-style.js";
 import { chromeComponentsStage } from "../src/theme/stages/chrome-components.js";
 import { globalMotionStage } from "../src/theme/stages/global-motion.js";
 import { securitySanitizeStage } from "../src/theme/stages/security-sanitize.js";
 import { seriesStylerStage } from "../src/theme/stages/series-styler.js";
+import { legendPlacement, safeLegendTop } from "../src/theme/title-legend-layout.js";
 
 /** 取出已解析的 preset 定义 */
 function preset(name: string): PresetThemeDefinition {
@@ -98,6 +99,44 @@ describe("管线框架", () => {
     expect(output).toEqual(option);
     expect(output).not.toBe(option);
   });
+
+  it("接受 0.4.0 的统计对象并按原始配置补齐新字段", () => {
+    const option = { ...barOption(), yAxis: [{ type: "value" }, { type: "value" }] };
+    const definition = preset("aurora-glass");
+    const stats: ThemeStats = {
+      categoryCount: 2,
+      hasBarSeries: true,
+      hasPieOrRadar: false,
+      hasTitle: false,
+      hasYAxisName: false,
+      isHorizontalBar: false,
+      maxCategoryUnits: 2,
+      maxXAxisNameUnits: 0,
+      seriesCount: 1
+    };
+    const output = applyThemePreset(option, definition, stats);
+    expect(output).toEqual(applyThemePreset(option, definition, deriveThemeStats(option)));
+    expect(output.grid).toEqual({ containLabel: true });
+    expect(output.tooltip).toMatchObject({ trigger: "axis" });
+    expect(Object.hasOwn(stats, "hasCartesianAxes")).toBe(false);
+
+    const partial = { ...stats, hasCartesianAxes: true, hasDualYAxis: false, hasRightYAxis: false };
+    const seen: ThemeStats[] = [];
+    const recordContext: ThemePipelineStage = {
+      name: "record-context",
+      order: 100,
+      apply(current, context) {
+        seen.push(context.stats);
+        return current;
+      }
+    };
+    runPipeline([recordContext], option, { definition, stats: partial });
+    runPipeline([recordContext], option, { definition, stats: { ...stats, preferItemTooltip: true } });
+    expect(seen).toEqual([
+      { ...partial, preferItemTooltip: false },
+      { ...deriveThemeStats(option), preferItemTooltip: true }
+    ]);
+  });
 });
 
 describe("stats 预分析", () => {
@@ -171,18 +210,62 @@ describe("stats 预分析", () => {
     expect(deriveThemeStats({})).toEqual({
       categoryCount: 0,
       hasBarSeries: false,
+      hasCartesianAxes: false,
+      hasDualYAxis: false,
       hasPieOrRadar: false,
+      hasRightYAxis: false,
       hasTitle: false,
       hasYAxisName: false,
       isHorizontalBar: false,
       maxCategoryUnits: 0,
       maxXAxisNameUnits: 0,
+      preferItemTooltip: true,
       seriesCount: 0
     });
   });
 
   it("非对象系列项被忽略", () => {
     expect(deriveThemeStats({ series: ["bar", { type: "bar" }] }).seriesCount).toBe(1);
+  });
+
+  it.each(supportedEChartsSeriesTypes)("按坐标系和系列 %s 派生轴与提示框统计", (type) => {
+    const hasCartesianAxes = ["bar", "line", "boxplot", "candlestick", "scatter", "heatmap", "pictorialBar"].includes(type);
+    const option: JsonObject = { series: [{ type }] };
+    if (hasCartesianAxes) {
+      option.xAxis = {};
+      option.yAxis = [{}, { position: "right" }];
+    }
+    expect(deriveThemeStats(option)).toMatchObject({
+      hasCartesianAxes,
+      hasDualYAxis: hasCartesianAxes,
+      hasRightYAxis: hasCartesianAxes,
+      preferItemTooltip: !["bar", "line", "boxplot", "candlestick"].includes(type)
+    });
+  });
+
+  it.each([
+    [{}, false, false],
+    [{ position: "right" }, false, true],
+    [[{}, {}], true, true],
+    [[{}, { position: "left" }], true, false],
+    [[{ position: "right" }, { position: "left" }], true, true]
+  ] satisfies [JsonValue, boolean, boolean][])("根据 Y 轴 %j 判断多轴和右轴", (yAxis, dual, right) => {
+    expect(deriveThemeStats({ yAxis })).toMatchObject({
+      hasCartesianAxes: true, hasDualYAxis: dual, hasRightYAxis: right
+    });
+  });
+
+  it("混合坐标系以实际使用直角坐标的系列判定提示框", () => {
+    const option = {
+      xAxis: {}, yAxis: {}, polar: {}, angleAxis: {}, radiusAxis: {},
+      series: [{ type: "line", coordinateSystem: "polar" }, { type: "scatter" }]
+    };
+    expect(deriveThemeStats(option).preferItemTooltip).toBe(true);
+    expect(deriveThemeStats({
+      ...option,
+      series: [...option.series, { type: "bar", coordinateSystem: "cartesian2d" }]
+    }).preferItemTooltip).toBe(false);
+    expect(deriveThemeStats({ polar: {}, series: option.series.slice(0, 1) }).hasCartesianAxes).toBe(false);
   });
 });
 
@@ -361,9 +444,9 @@ describe("Stage 200 系列视觉增强", () => {
     ).toBe(0.24);
   });
 
-  it("未支持的系列类型保持原样", () => {
+  it("缺省无样式增强的系列保持原样", () => {
     const option: JsonObject = {
-      series: [{ type: "scatter", data: [[1, 2]] }]
+      series: [{ type: "gauge", data: [60] }]
     };
     const output = seriesStylerStage.apply(option, contextFor("aurora-glass", option));
     expect(output.series).toEqual(option.series);
@@ -372,6 +455,168 @@ describe("Stage 200 系列视觉增强", () => {
   it("series 不是数组时原样返回", () => {
     const option: JsonObject = { series: "invalid" };
     expect(seriesStylerStage.apply(option, contextFor("aurora-glass", option))).toBe(option);
+  });
+});
+
+describe("Stage 200 多系列标签", () => {
+  it.each(["aurora-glass", "midnight-glass"])("%s 错开柱线标签并复用预设描边色", (name) => {
+    const option = {
+      ...barOption(),
+      yAxis: [{ type: "value" }, { type: "value" }],
+      series: [
+        { type: "bar", data: [20], label: { show: true, position: "top" } },
+        { type: "line", data: [20], yAxisIndex: 1, label: { show: true } }
+      ]
+    };
+    const definition = preset(name);
+    const themed = applyThemePreset(option, definition, deriveThemeStats(option));
+    expect(themed.series).toMatchObject([
+      {
+        label: {
+          show: true,
+          position: "insideBottom",
+          distance: 10,
+          color: "#ffffff",
+          fontWeight: 600,
+          textShadowBlur: 3,
+          textShadowColor: "rgba(15, 23, 42, 0.35)"
+        },
+        labelLayout: { hideOverlap: true }
+      },
+      {
+        label: {
+          show: true,
+          position: "top",
+          distance: 8,
+          textBorderColor: definition.tokens.colors.surfaceStroke,
+          textBorderWidth: 3
+        },
+        labelLayout: { hideOverlap: true }
+      }
+    ]);
+    expect(themed.tooltip).toMatchObject({ trigger: "axis", renderMode: "richText" });
+    expect(() => assertInjectedKeysAllowed(themed)).not.toThrow();
+    expect(applyThemePreset(themed, definition, deriveThemeStats(themed))).toEqual(themed);
+    expect(option.series[0]?.label).toEqual({ show: true, position: "top" });
+  });
+
+  it.each([{ show: true }, { show: true, position: "outside", color: "#334155" }])(
+    "横向柱线图把柱形标签 %j 移到条形内部左侧",
+    (barLabel) => {
+      const option = {
+        xAxis: { type: "value" },
+        yAxis: { type: "category", data: ["一月"] },
+        series: [
+          { type: "bar", data: [7], label: barLabel },
+          { type: "line", data: [8], label: { show: true } }
+        ]
+      };
+      const themed = seriesStylerStage.apply(option, contextFor("aurora-glass", option));
+      expect(themed.series).toMatchObject([
+        { label: { ...barLabel, position: "insideLeft" } }, { label: { position: "top" } }
+      ]);
+    }
+  );
+
+  it("保留显式标签位置、样式和 labelLayout", () => {
+    const option = {
+      ...barOption(),
+      series: [
+        { type: "bar", data: [3], label: { show: true, position: "insideTop" }, labelLayout: { hideOverlap: false } },
+        { type: "line", data: [4], label: { show: true, position: "bottom", distance: 2, textBorderColor: "#123456" }, labelLayout: null },
+        { type: "scatter", data: [[0, 4]], label: { show: true } },
+        { type: "pictorialBar", data: [5], label: { show: true } }
+      ]
+    };
+    const themed = seriesStylerStage.apply(option, contextFor("aurora-glass", option));
+    const series = themed.series as JsonObject[];
+    expect(series[0]?.label).toEqual(option.series[0]?.label);
+    expect(series[0]?.labelLayout).toEqual({ hideOverlap: false });
+    expect(series[1]?.label).toEqual({ ...option.series[1]?.label, textBorderWidth: 3 });
+    expect(series[1]?.labelLayout).toBeNull();
+    expect(series[2]?.labelLayout).toEqual({ hideOverlap: true });
+    expect(series[3]?.labelLayout).toEqual({ hideOverlap: true });
+  });
+
+  it("只在实际使用直角坐标且参与多系列标签时补配置", () => {
+    const bar = { type: "bar", data: [1], label: { show: true, position: "top" } };
+    const single = { ...barOption(), series: [bar] };
+    const independent = seriesStylerStage.apply(single, contextFor("aurora-glass", single));
+    expect((independent.series as JsonObject[])[0]?.label).toEqual(bar.label);
+    expect((independent.series as JsonObject[])[0]?.labelLayout).toBeUndefined();
+
+    const option = {
+      ...barOption(),
+      series: [
+        bar,
+        { type: "line", label: { show: false } },
+        { type: "line", coordinateSystem: "polar", label: { show: true } },
+        { type: "pie", label: { show: true } },
+        { type: "bar" },
+        null
+      ]
+    };
+    const themed = seriesStylerStage.apply(option, contextFor("aurora-glass", option));
+    const series = themed.series as (JsonObject | null)[];
+    expect(series[0]).toMatchObject({ label: bar.label, labelLayout: { hideOverlap: true } });
+    expect(series.slice(1).every((item) => item?.labelLayout === undefined)).toBe(true);
+    expect(series[1]?.label).toEqual({ show: false });
+    expect(series[2]?.label).toEqual({ show: true });
+
+    const lineOnly = { ...barOption(), series: [{ type: "line", label: { show: true } }, { type: "bar" }] };
+    const labeledLine = (seriesStylerStage.apply(lineOnly, contextFor("aurora-glass", lineOnly)).series as JsonObject[])[0];
+    expect(labeledLine).toMatchObject({ label: { show: true }, labelLayout: { hideOverlap: true } });
+    expect(labeledLine?.label).toEqual({ show: true });
+  });
+});
+
+describe("Stage 200 扩展系列样式", () => {
+  it.each(["aurora-glass", "midnight-glass", "editorial"])("%s 为扩展系列补齐可安全注入的样式", (name) => {
+    const option = {
+      xAxis: {}, yAxis: {},
+      series: [
+        { type: "funnel", data: [5, 3] },
+        { type: "treemap", data: [{ name: "目录", value: 4 }] },
+        { type: "sunburst", data: [{ name: "模块", value: 3 }] },
+        { type: "sankey", data: [{ name: "A" }, { name: "B" }], links: [{ source: "A", target: "B", value: 2 }] },
+        { type: "scatter", data: [[1, 2], [3, 4]] }
+      ]
+    };
+    const definition = preset(name);
+    const { palette, surfaceStroke } = definition.tokens.colors;
+    const themed = applyThemePreset(option, definition, deriveThemeStats(option));
+    expect(themed.series).toMatchObject([
+      { itemStyle: { borderColor: surfaceStroke, borderWidth: 1.5 } },
+      { itemStyle: { borderColor: surfaceStroke, borderWidth: 1 } },
+      { itemStyle: { borderColor: surfaceStroke, borderWidth: 1 } },
+      { lineStyle: { color: "gradient", curveness: 0.5, opacity: 0.35 } },
+      { itemStyle: { color: palette[4 % palette.length]?.solid, borderColor: surfaceStroke, borderWidth: 1, opacity: 0.75 } }
+    ]);
+    expect(themed.tooltip).toMatchObject({ trigger: "item", renderMode: "richText" });
+    expect(() => assertInjectedKeysAllowed(themed)).not.toThrow();
+    expect(applyThemePreset(themed, definition, deriveThemeStats(themed))).toEqual(themed);
+    expect(option.series.every((series) => !Object.hasOwn(series, "itemStyle") && !Object.hasOwn(series, "lineStyle"))).toBe(true);
+  });
+
+  it("保留系列、数据项、层级与连线的显式覆盖", () => {
+    const option = {
+      ...barOption(),
+      series: [
+        { type: "funnel", itemStyle: { borderColor: "#123456", borderWidth: 0 }, data: [{ value: 3, itemStyle: { color: "#abcdef" } }] },
+        { type: "treemap", itemStyle: { borderWidth: 0, gapWidth: 2 }, levels: [{ itemStyle: { borderColor: "#abcdef" } }] },
+        { type: "sunburst", itemStyle: { borderColor: "#123456" } },
+        { type: "sankey", lineStyle: { color: "source", opacity: 0.7 }, links: [{ source: "A", target: "B", value: 1, lineStyle: { opacity: 0.9 } }] },
+        { type: "scatter", itemStyle: { color: "#123456", opacity: 1, borderWidth: 0 }, label: { show: true } }
+      ]
+    };
+    const themed = seriesStylerStage.apply(option, contextFor("aurora-glass", option));
+    expect(themed.series).toMatchObject([
+      option.series[0],
+      { ...option.series[1], itemStyle: { borderWidth: 0, gapWidth: 2, borderColor: "#ffffff" } },
+      { itemStyle: { borderColor: "#123456", borderWidth: 1 } },
+      { ...option.series[3], lineStyle: { color: "source", opacity: 0.7, curveness: 0.5 } },
+      { ...option.series[4], labelLayout: { hideOverlap: true }, itemStyle: { ...option.series[4]?.itemStyle, borderColor: "#ffffff" } }
+    ]);
   });
 });
 
@@ -458,6 +703,56 @@ describe("Stage 300 标题、图例与 tooltip", () => {
     expect(legend.top).toBeUndefined();
   });
 
+  it.each([6, "6px", "top", "2%"])("把过低的顶部图例位置 %s 钳制到标题安全线", (top) => {
+    const option = { ...barOption(), title: { text: "年度" }, legend: { top } };
+    const definition = preset("aurora-glass");
+    const themed = applyThemePreset(option, definition, deriveThemeStats(option));
+    expect(themed.legend).toMatchObject({
+      top: 4 + Math.ceil(definition.tokens.typography.titleSize * 1.4) + 8,
+      bottom: "auto"
+    });
+    expect(applyThemePreset(themed, definition, deriveThemeStats(themed))).toEqual(themed);
+    expect(option.legend.top).toBe(top);
+  });
+
+  it("用生效的标题位置、字号和副标题计算图例下限", () => {
+    const option = {
+      ...barOption(),
+      title: { text: "年度", subtext: "地区", top: "12.5px", textStyle: { fontSize: 18 } },
+      legend: { top: "2%", bottom: "auto" }
+    };
+    const output = chromeComponentsStage.apply(option, contextFor("aurora-glass", option));
+    expect(output.legend).toMatchObject({ top: 64.5, bottom: "auto" });
+    expect(safeLegendTop({ top: "center" }, 14)).toBe(32);
+    expect(safeLegendTop({ top: -10, subtext: "", textStyle: { fontSize: 14 } }, 18)).toBe(28);
+    expect(safeLegendTop({ top: `${"9".repeat(330)}px` }, 14)).toBe(32);
+    expect(safeLegendTop({ top: 1e308, textStyle: { fontSize: 1e308 } }, 14)).toBe(0);
+  });
+
+  it.each([
+    { bottom: 8 }, { top: 6, bottom: 8 }, { top: "85%" }, { top: "75%" },
+    { top: "bottom" }, { y: "bottom" }, { show: false, top: 6 },
+    { top: "auto", bottom: "auto" }, { bottom: "auto" },
+    { top: "10%" }, { top: "55px" }, { top: 55 }
+  ] satisfies JsonObject[])("保留底部、隐藏或已有安全位置的图例 %j", (legend) => {
+    const option = { ...barOption(), title: { text: "年度" }, legend };
+    const output = chromeComponentsStage.apply(option, contextFor("aurora-glass", option));
+    expect(output.legend).toMatchObject(legend);
+    expect((output.legend as JsonObject).top).toBe(legend.top);
+  });
+
+  it("按各组件的可见性处理多个标题和图例", () => {
+    const option = {
+      ...barOption(),
+      title: [null, { show: false, top: 400 }, { text: "年度", top: 8, textStyle: { fontSize: 20 } }],
+      legend: [null, { top: 6 }, { show: false, top: 6 }, { bottom: 12 }]
+    };
+    const output = chromeComponentsStage.apply(option, contextFor("aurora-glass", option));
+    expect(output.title).toMatchObject(option.title);
+    expect(output.legend).toMatchObject([null, { top: 44 }, { show: false, top: 6 }, { bottom: 12 }]);
+    expect(legendPlacement({ show: false, top: 6 })).toBeUndefined();
+  });
+
   it("tooltip trigger 按图表类型判定", () => {
     const axisOption = barOption();
     expect(
@@ -477,11 +772,12 @@ describe("Stage 300 标题、图例与 tooltip", () => {
   it("tooltip 注入外观并尊重显式值", () => {
     const option: JsonObject = {
       ...barOption(),
-      tooltip: { backgroundColor: "#000" }
+      tooltip: { backgroundColor: "#000", trigger: "item" }
     };
     const output = chromeComponentsStage.apply(option, contextFor("aurora-glass", option));
     const tooltip = output.tooltip as JsonObject;
     expect(tooltip.backgroundColor).toBe("#000");
+    expect(tooltip.trigger).toBe("item");
     expect(tooltip.borderWidth).toBe(1);
     expect((tooltip.textStyle as JsonObject).color).toBe("#0f172a");
   });
@@ -565,7 +861,46 @@ describe("Stage 400a 轴通用样式", () => {
     const option: JsonObject = { series: [{ type: "bar", data: [1] }] };
     const output = axisStyleStage.apply(option, contextFor("aurora-glass", option));
     expect(output.xAxis).toBeUndefined();
-    expect(output.grid).toEqual({ containLabel: true });
+    expect(output.grid).toBeUndefined();
+  });
+
+  it.each(["funnel", "gauge", "sankey", "treemap", "sunburst", "graph", "tree", "chord"])(
+    "%s 在完整预设管线中保留非笛卡尔网格行为和数据项提示",
+    (type) => {
+      const option = { series: [{ type, data: [1] }] };
+      const definition = preset("aurora-glass");
+      const output = applyThemePreset(option, definition, deriveThemeStats(option));
+      expect(output.grid).toBeUndefined();
+      expect(output.tooltip).toMatchObject({ trigger: "item", renderMode: "richText" });
+      const explicitGrid = { ...option, grid: { top: 80 } };
+      expect(applyThemePreset(explicitGrid, definition, deriveThemeStats(explicitGrid)).grid).toEqual(explicitGrid.grid);
+    }
+  );
+
+  it("右轴默认向内对齐并尊重显式位置和样式", () => {
+    const definition = preset("aurora-glass");
+    const implicit = { ...barOption(), yAxis: [{}, { name: "利润率" }] };
+    const explicit = {
+      ...barOption(),
+      yAxis: [{ position: "right", nameTextStyle: { align: "center" } }, { position: "left" }]
+    };
+    expect(applyThemePreset(implicit, definition, deriveThemeStats(implicit)).yAxis).toMatchObject([
+      { nameTextStyle: { align: "left" } },
+      { nameTextStyle: { align: "right", padding: [0, 0, 6, 0] } }
+    ]);
+    expect(applyThemePreset(explicit, definition, deriveThemeStats(explicit)).yAxis).toMatchObject([
+      { nameTextStyle: { align: "center" } },
+      { nameTextStyle: { align: "left" } }
+    ]);
+    const singleRight = { ...barOption(), yAxis: { position: "right" } };
+    expect(applyThemePreset(singleRight, definition, deriveThemeStats(singleRight)).yAxis)
+      .toMatchObject({ nameTextStyle: { align: "right" } });
+  });
+
+  it("多网格保留各网格的显式设置", () => {
+    const option = { ...barOption(), grid: [{ left: 30 }, { containLabel: false }, null] };
+    const output = axisStyleStage.apply(option, contextFor("aurora-glass", option));
+    expect(output.grid).toEqual([{ left: 30, containLabel: true }, { containLabel: false }, null]);
   });
 });
 

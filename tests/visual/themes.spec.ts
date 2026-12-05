@@ -109,3 +109,80 @@ test("宿主启用紧凑布局后，长中文类目标签折行且仍位于 SVG 
   expect(boxes.length).toBeGreaterThanOrEqual(2);
   expect(Math.min(...boxes.flat()), JSON.stringify(boxes)).toBeGreaterThanOrEqual(-1);
 });
+
+for (const mode of ["card", "expanded"]) {
+  test(`双轴柱线图在 ${mode} 布局中分开标题、图例与标签`, async ({ page }) => {
+    const charts = await openGallery(page, `?scenario=dual-axis&layoutMode=${mode}&targetWidth=485`);
+    const svgs = charts.locator("svg");
+    await expect(svgs).toHaveCount(2);
+    for (const svg of await svgs.all()) {
+      const { labels, viewport } = await svg.evaluate((node) => ({
+        viewport: node.getBoundingClientRect().toJSON(),
+        labels: Array.from(node.querySelectorAll("text"), (element) => ({
+          text: element.textContent,
+          bounds: element.getBoundingClientRect().toJSON()
+        }))
+      }));
+      const subtitle = labels.find(({ text }) => text === "Quarterly results");
+      const legend = labels.filter(({ text }) => text === "Revenue" || text === "Margin");
+      const topTicks = labels.filter(({ text }) => text === "100");
+      const rightName = labels.find(({ text }) => text === "Margin (%)");
+      expect(subtitle).toBeDefined();
+      expect(legend).toHaveLength(2);
+      expect(topTicks).toHaveLength(2);
+      expect(rightName).toBeDefined();
+      expect(Math.min(...legend.map(({ bounds }) => bounds.top))).toBeGreaterThan(subtitle!.bounds.bottom);
+      expect(Math.min(...topTicks.map(({ bounds }) => bounds.top)))
+        .toBeGreaterThan(Math.max(...legend.map(({ bounds }) => bounds.bottom)));
+      expect(rightName!.bounds.left).toBeGreaterThanOrEqual(viewport.left);
+      expect(rightName!.bounds.right).toBeLessThanOrEqual(viewport.right);
+
+      for (const value of [32, 64, 48, 80]) {
+        const bar = labels.find(({ text }) => text === `B ${value}`);
+        const line = labels.find(({ text }) => text === `L ${value}`);
+        expect(bar, `${mode} 柱形标签 ${value}`).toBeDefined();
+        expect(line, `${mode} 折线标签 ${value}`).toBeDefined();
+        expect(bar!.bounds.top).toBeGreaterThan(line!.bounds.bottom);
+      }
+    }
+  });
+}
+
+test("双轴组合图符合截图基准", async ({ page }) => {
+  test.skip(process.platform !== "linux" || process.arch !== "x64", "截图基准使用 Linux x64 测试镜像");
+  const charts = await openGallery(page, "?scenario=dual-axis&targetWidth=485");
+  await expect(charts).toHaveScreenshot("dual-axis-combo.png", { animations: "disabled" });
+});
+
+test("漏斗与桑基图符合截图基准", async ({ page }) => {
+  test.skip(process.platform !== "linux" || process.arch !== "x64", "截图基准使用 Linux x64 测试镜像");
+  const charts = await openGallery(page, "?scenario=flow");
+  const funnel = charts.getByRole("figure").filter({ hasText: "Funnel" });
+  const sankey = charts.getByRole("figure").filter({ hasText: "Sankey" });
+  await expect(funnel.locator('svg path[stroke="#ffffff"][stroke-width="1.5"]')).toHaveCount(4);
+  await expect(sankey.locator('svg path[fill^="url(#"][fill-opacity="0.35"]')).toHaveCount(3);
+  await expect(charts).toHaveScreenshot("funnel-sankey.png", { animations: "disabled" });
+});
+
+test("悬浮漏斗数据项与桑基连线会显示各自的提示", async ({ page }) => {
+  const charts = await openGallery(page, "?scenario=flow&mode=interactive");
+  const funnel = charts.getByRole("figure").filter({ hasText: "Funnel" });
+  const sankey = charts.getByRole("figure").filter({ hasText: "Sankey" });
+  await funnel.locator('svg path[stroke="#ffffff"][stroke-width="1.5"]').first()
+    .hover({ position: { x: 75, y: 20 }, timeout: 6_000 });
+  await expect(funnel.getByText(/120 leads$/u)).toBeVisible();
+  await sankey.locator('svg path[fill^="url(#"]').first().hover({ timeout: 6_000 });
+  await expect(sankey.getByText(/\d+ units$/u)).toBeVisible();
+});
+
+test("层级图显示主题分隔线，散点按深浅主题渲染填充和描边", async ({ page }) => {
+  const charts = await openGallery(page, "?scenario=hierarchy-and-scatter");
+  const treemap = charts.getByRole("figure").filter({ hasText: "Treemap" });
+  const sunburst = charts.getByRole("figure").filter({ hasText: "Sunburst" });
+  const light = charts.getByRole("figure").filter({ hasText: "Light scatter" });
+  const dark = charts.getByRole("figure").filter({ hasText: "Dark scatter" });
+  await expect(treemap.locator('svg path[fill="#0f172a"]').nth(1)).toBeVisible();
+  await expect(sunburst.locator('svg path[stroke="#0f172a"]')).toHaveCount(6);
+  await expect(light.locator('svg path[fill="#2563eb"][stroke="#ffffff"][fill-opacity="0.75"]')).toHaveCount(3);
+  await expect(dark.locator('svg path[fill="#22d3ee"][stroke="#0f172a"][fill-opacity="0.75"]')).toHaveCount(3);
+});

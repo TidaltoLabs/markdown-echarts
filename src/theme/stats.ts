@@ -7,6 +7,18 @@ import {
 } from "./json.js";
 import type { ThemeStats } from "./schema.js";
 
+const axisTooltipSeriesTypes = ["bar", "line", "boxplot", "candlestick"];
+
+/** 判断以直角坐标为默认值的系列是否采用该坐标系。 */
+export function usesCartesianCoordinates(series: JsonObject): boolean {
+  return series.coordinateSystem === undefined || series.coordinateSystem === "cartesian2d";
+}
+
+/** 判断单个 Y 轴是否在右侧；缺省位置的第二轴按右轴处理。 */
+export function isRightYAxis(axis: JsonObject, index: number): boolean {
+  return axis.position === "right" || (index === 1 && axis.position !== "left");
+}
+
 /** 取出类目轴上的标签文本 */
 function axisLabels(axis: JsonObject): string[] {
   const data = axis.data;
@@ -52,7 +64,7 @@ function datasetCategoryCount(option: JsonObject): number {
  * @param option 已通过安全校验的 option
  * @returns 预分析统计
  */
-export function deriveThemeStats(option: JsonObject): ThemeStats {
+export function deriveThemeStats(option: JsonObject): Required<ThemeStats> {
   const series = Array.isArray(option.series)
     ? option.series.filter(isJsonObject)
     : [];
@@ -62,6 +74,10 @@ export function deriveThemeStats(option: JsonObject): ThemeStats {
 
   const xAxes = toObjectList(option.xAxis);
   const yAxes = toObjectList(option.yAxis);
+  const hasCartesianAxes = xAxes.length > 0 || yAxes.length > 0;
+  const preferItemTooltip = !hasCartesianAxes || !series.some((item) =>
+    axisTooltipSeriesTypes.some((type) => type === item.type) && usesCartesianCoordinates(item)
+  );
   const isHorizontalBar =
     hasBarSeries &&
     (xAxes.some((axis) => axis.type === "value") ||
@@ -88,7 +104,10 @@ export function deriveThemeStats(option: JsonObject): ThemeStats {
   return {
     categoryCount,
     hasBarSeries,
+    hasCartesianAxes,
+    hasDualYAxis: yAxes.length > 1,
     hasPieOrRadar,
+    hasRightYAxis: yAxes.some(isRightYAxis),
     hasTitle: option.title !== undefined,
     hasYAxisName: yAxes.some(
       (axis) => typeof axis.name === "string" && axis.name.length > 0
@@ -96,6 +115,7 @@ export function deriveThemeStats(option: JsonObject): ThemeStats {
     isHorizontalBar,
     maxCategoryUnits,
     maxXAxisNameUnits,
+    preferItemTooltip,
     seriesCount: series.length
   };
 }

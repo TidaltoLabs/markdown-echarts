@@ -1,8 +1,8 @@
 ---
 title: A1 · Theme Token 契约
 type: architecture
-status: draft-v1.4
-updated: 2026-12-04
+status: draft-v1.5
+updated: 2026-12-05
 related:
   - "[[ROADMAP]]"
   - "[[D3-theme-dual-channel]]"
@@ -30,6 +30,8 @@ related:
 > **v1.3 校准**记录 M02 已实现的主题文件、构建产物与两端消费接口，见 §十。
 >
 > **v1.4 校准**记录 M03 确认的浏览器输出与动效边界，见 §十一。
+>
+> **v1.5 校准**记录 `0.4.1` 的坐标系统计和防遮挡规则，见 §十二。
 
 ## 一、设计约束
 
@@ -642,3 +644,22 @@ Node ESM、TypeScript NodeNext、Vite 7 和 Vite 8 导入验证见 [[M02-custom-
 | C34 | 宿主通过 `outputMode` 选择交互或静态产物，默认 `inline-svg`。`interactiveRenderer` 只用于交互模式，默认 SVG。SVG 与 Canvas 共享主题、动效和宿主布局策略。 | 工程 | [[D9-render-mode-policy]]、[[D10-static-render-outputs]] |
 | C35 | 静态模式强制关闭全局和各系列动画，等待本次绘制完成再冻结。交互动效使用 preset 的 `motion` 默认值，保留显式关闭选项。有界时长和延迟是 C24 的安全覆写。 | 工程 | C24、C26、[[D9-render-mode-policy]] |
 | C36 | 静态输出优先采用主题 `exportBg`，交互使用常规主题底色。显式底色优先于主题默认值。画布像素与 PNG 字节数独立限制。 | 工程 | C24、C26、[[D10-static-render-outputs]] |
+
+## 十二、M03 图表主题与布局校准（v1.5）
+
+`0.4.0` 以 `hasPieOrRadar` 作为网格注入和提示框类型的主要依据。两项判断需要不同的输入，扩展系列可能没有直角坐标轴，也可能使用直角坐标轴并仍适合数据项提示。`deriveThemeStats` 保留原统计，按 C27 增加下列只读字段供主题和布局使用。
+
+| 字段 | 派生规则 |
+|---|---|
+| `hasCartesianAxes` | `xAxis` 或 `yAxis` 至少有一个轴配置对象。 |
+| `hasDualYAxis` | 多个 Y 轴配置对象。 |
+| `hasRightYAxis` | 存在显式右轴，或第二个 Y 轴未显式设为左侧。 |
+| `preferItemTooltip` | 缺少直角坐标轴，或直角坐标系列中没有柱图、折线、箱线图和 K 线。 |
+
+`deriveThemeStats` 始终返回完整统计。`ThemeStats` 作为管线输入时兼容 `0.4.0` 的手工对象，`runPipeline` 按原始 option 补齐缺省的新增字段并保留已提供的值。
+
+| # | 约束 | 类型 | 来源 |
+|---|---|---|---|
+| C37 | `0.4.1` 为 C16、C24 规定两处防遮挡例外。顶部图例低于标题安全线时向下移动。柱形和折线同时显示标签时，柱形的 `top` 或 `outside` 移入柱内。变换保持输入不可变，其他显式样式仍按 C24 合并。 | 工程 | 用户确认的 `0.4.1` 维护范围 |
+
+Stage 400a 在缺少直角坐标轴时跳过网格默认值，右侧数值 Y 轴默认向右对齐。Stage 300 按 `preferItemTooltip` 设定 `trigger` 默认值，在 C37 范围内处理顶部图例。两项变换复用既有的 option、Token 和安全阶段。
