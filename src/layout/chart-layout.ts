@@ -13,10 +13,11 @@ import type { ThemeStats } from "../theme/schema.js";
 import {
   keepLegendBelowTitle,
   legendPlacement,
-  percentPosition,
   pixelPosition,
+  positionPixels,
   safeLegendTop
 } from "../theme/title-legend-layout.js";
+import { fitNonCartesianSeriesBounds } from "./non-cartesian-bounds.js";
 
 /** ECharts 标题模型的默认字号，用于没有主题字号的布局。 */
 const defaultTitleFontSize = 18;
@@ -172,16 +173,6 @@ function layoutTitleAndLegend(option: JsonObject, raw: JsonObject, layout: PlotL
   };
 }
 
-/** 将完整的绝对像素或百分比字符串换算为画布逻辑像素。 */
-function resolveMarginPixels(value: string, span: number): number | undefined {
-  const position = value.trim();
-  const absolute = pixelPosition(position);
-  if (absolute !== undefined) return absolute;
-  const percentage = percentPosition(position);
-  const pixels = percentage === undefined ? NaN : (percentage / 100) * span;
-  return Number.isFinite(pixels) ? pixels : undefined;
-}
-
 /**
  * 应用默认最小边距，并保留用户选择的 ECharts 边界模式。
  * @param grid 已应用主题的单个网格
@@ -206,7 +197,7 @@ function applyGridMargins(
     }
     const span = spans[side];
     if (span !== undefined && typeof current === "string") {
-      const pixels = resolveMarginPixels(current, span);
+      const pixels = positionPixels(current, span);
       if (pixels !== undefined && pixels < margins[side]) result[side] = margins[side];
     }
   }
@@ -285,7 +276,7 @@ function styleAxes(
 }
 
 /**
- * 根据宿主给出的宽度与档位处理笛卡尔坐标系的类目标签和网格。
+ * 根据逻辑尺寸处理类目标签、笛卡尔网格和非笛卡尔系列边界。
  * @param option 已应用主题和输出模式的配置
  * @param rawOption 未变换的围栏配置，用于识别用户的显式值
  * @param stats 从围栏数据派生的统计
@@ -301,14 +292,16 @@ export function applyChartLayout(
 ): Record<string, unknown> {
   assertThemeStats(stats);
   const fitted = layoutTitleAndLegend(option, rawOption, layout);
-  if (toObjectList(option.xAxis).length === 0 || toObjectList(option.yAxis).length === 0) return fitted;
-  const { fontSize: configuredSize } = ensureObject(option.textStyle);
-  const fontSize = typeof configuredSize === "number" ? configuredSize : 12;
   const expanded = layout.mode === "expanded";
-  const { margins, protectTop, protectBottom } = gridMargins(fitted, stats, expanded, fontSize);
   const height = layout.height !== undefined && Number.isFinite(layout.height) && layout.height > 0
     ? layout.height
     : (expanded ? 680 : 320);
+  if (toObjectList(option.xAxis).length === 0 || toObjectList(option.yAxis).length === 0) {
+    return fitNonCartesianSeriesBounds(fitted, rawOption, { width: layout.width, height, expanded });
+  }
+  const { fontSize: configuredSize } = ensureObject(option.textStyle);
+  const fontSize = typeof configuredSize === "number" ? configuredSize : 12;
+  const { margins, protectTop, protectBottom } = gridMargins(fitted, stats, expanded, fontSize);
   const spans = {
     ...(protectTop ? { top: height } : {}),
     ...(protectBottom ? { bottom: height } : {})

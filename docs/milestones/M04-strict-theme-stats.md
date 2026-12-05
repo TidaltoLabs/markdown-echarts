@@ -10,6 +10,7 @@ related:
   - "[[ROADMAP]]"
   - "[[M03-public-layout-042]]"
   - "[[A1-theme-token-contract]]"
+  - "[[06-non-cartesian-bounds]]"
 ---
 
 # M04 · 严格派生统计契约
@@ -87,3 +88,18 @@ related:
 测试覆盖过小和充足的百分比、像素字符串、不同高度、多网格、显式特殊值和真实 SVG 底部图例几何。沿用逐文件覆盖率与正式包独立安装门禁。MorphDoc `0.7.1` 通过定向覆盖分页图表适配器的传递依赖，使预览及导出共用同一图表实例，并用 `0.7.0` 样例对照。
 
 2026-12-06，macOS 与 Linux x64 通过 499 项测试、逐文件覆盖率门禁和构建。Linux Chromium 的 20 项测试通过，三张既有截图基准匹配，新增用例检查底部图例与类目标签的实际位置。独立候选包通过已安装类型、CSS、主题 CLI 及 Chromium 布局验证。
+
+## 十一、0.5.2 非笛卡尔系列边界维护
+
+以正式 `v0.5.1`（`441ab76`）为基线。交付范围为图表库的独立补丁版。
+
+| 调研项 | 结论 |
+| --- | --- |
+| 复用 | `applyChartLayout` 的坐标分支、`title-legend-layout.ts` 的可见组件判定、位置换算与 `textWidthUnits`。 |
+| 影响入口 | `applyChartLayout`、`prepareInteractiveChartOption`、`prepareChartRenderOptions` 及启用图表布局的块渲染。入参类型和严格 `ThemeStats` 继续沿用当前契约。 |
+| 兼容约束 | 可见标题与顶部图例决定系列的缺省安全上沿。保留各系列显式定位与尺寸、矩形树图面包屑留白和无坐标轴时的网格行为。 |
+| 既有决策 | [[D5-layout-layering]]、[[D9-render-mode-policy]] 和 [[A1-theme-token-contract]] C24、C38。Series 原生定位与长标签留白调研见 [[06-non-cartesian-bounds]]。 |
+
+验收覆盖卡片、展开态、隐藏组件、多系列、显式位置或尺寸、幂等性与输入隔离。真实 Chromium 用中文长标签检查标题、图例及系列的距离，再验证交互、静态 SVG 和 PNG。通过逐文件覆盖率、视觉回归、独立安装、PR CI 与标签产物核验后发布。
+
+2026-12-06，macOS 与 Linux x64 的 512 项测试和逐文件覆盖率门禁通过。Linux 的 23 项 Chromium 回归通过，三张既有基准匹配，并收录桑基图、漏斗图和矩形树图同页 PNG 快照。交互紧凑档和展开态静态 SVG 分别核对绘图区、标题图例以及右侧长标签边界。
