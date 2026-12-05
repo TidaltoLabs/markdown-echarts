@@ -2,7 +2,7 @@
 title: markdown-echarts 路线图
 type: roadmap
 status: active
-updated: 2026-12-04
+updated: 2026-12-05
 related:
   - "[[AGENTS]]"
   - "[[CHANGELOG]]"
@@ -38,6 +38,12 @@ related:
 | M03 | [[M03-render-control]] | 宿主选择静态 SVG、宽幅 PNG 或网页交互，按需启用尺寸自适应 | MorphDoc 通过渲染管线选矢量图或位图，网页可按主题开启动效并自适应布局 |
 
 可并行批次：M02 与 M03 都依赖 M01，彼此无依赖，可并行。
+
+### M03 维护迭代
+
+| 版本 | 文档 | 状态 | 依赖与验收 |
+|---|---|---|---|
+| `0.4.1` | [[M03-chart-layout-041]] | ✅ 已验收 | P0、P1 和 P2 已交付。版本记录和本地 npm 压缩包已归档，独立安装及公开入口验证通过。 |
 
 ---
 
@@ -103,3 +109,5 @@ related:
 | 2026-12-04 | M03 范围确定为浏览器的静态 SVG、宽幅 PNG 和交互渲染。Node SVG SSR 延后，调研记录保留 | — |
 | 2026-12-04 | 用户确认以静态 SVG 为默认输出，宿主可选择静态 PNG 或交互 SVG、Canvas。M03 进入实现 | — |
 | 2026-12-04 | M03 的分支和 PR 均通过 GitHub CI，用户确认验收。包版本和变更正文已归档，M01 至 M03 纳入同一次发布。见 [[M03-render-control]]、[[CHANGELOG]] | `0.4.0` |
+| 2026-12-05 | 建立 M03 图表主题与布局维护迭代，纳入 P0 至 P2，记录开工条件、阶段顺序与回归门禁。见 [[M03-chart-layout-041]] | `0.4.1`（计划） |
+| 2026-12-05 | 用户确认 M03 维护迭代验收，同步正式版本段并归档 npm 压缩包。pnpm 与 npm 独立安装、TypeScript 和 Chromium 冒烟验证均通过。见 [[M03-chart-layout-041]]、[[CHANGELOG]] | `0.4.1` |
