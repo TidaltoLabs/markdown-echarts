@@ -1,5 +1,5 @@
-import { ensureObject, isJsonObject, textWidthUnits, toObjectList, type JsonObject } from "../theme/json.js";
-import { legendPlacement, positionPixels, safeLegendTop } from "../theme/title-legend-layout.js";
+import { ensureObject, isJsonObject, textWidthUnits, toObjectList, withDefaults, type JsonObject } from "../theme/json.js";
+import { legendPlacement, percentPosition, positionPixels, safeLegendTop } from "../theme/title-legend-layout.js";
 
 interface SeriesLayoutSize {
   width: number;
@@ -59,9 +59,59 @@ function rightSeriesMargin(item: JsonObject, width: number, fontSize: number, fu
   return funnel && baseline === 80 ? 80 : percent;
 }
 
+/** 估算饼图外侧标签所需水平留白并按需收缩默认环形半径，防止长标签在紧凑卡片中被省略。 */
+function fitPieSeries(item: JsonObject, raw: JsonObject, size: SeriesLayoutSize, baseFont: number): JsonObject {
+  if (!Number.isFinite(size.width) || size.width <= 0) {
+    return item;
+  }
+  const label = ensureObject(item.label);
+  const pos = label.position;
+  if (label.show === false || pos === "inside" || pos === "inner" || pos === "center") {
+    return item;
+  }
+  let maxUnits = 0;
+  for (const datum of toObjectList(item.data)) {
+    if (typeof datum.name !== "string") continue;
+    for (const line of datum.name.split("\n")) {
+      maxUnits = Math.max(maxUnits, textWidthUnits(line));
+    }
+  }
+  if (maxUnits === 0) return item;
+
+  const fontSize = typeof label.fontSize === "number" ? label.fontSize : baseFont;
+  const minDim = Math.min(size.width, size.height);
+  const rawRadius = Array.isArray(item.radius) && item.radius.length === 2 ? item.radius : undefined;
+  const innerPct = rawRadius ? percentPosition(rawRadius[0]) : undefined;
+  const parsedOuterPct = rawRadius ? percentPosition(rawRadius[1]) : undefined;
+  const outerPct = parsedOuterPct ?? 70;
+  const sideAvail = (size.width - minDim * (outerPct / 100)) / 2;
+  const labelNeed = Math.ceil(maxUnits * fontSize * 1.15) + 36;
+  if (labelNeed <= sideAvail) return item;
+
+  const next: JsonObject = { ...item };
+  let finalOuter = outerPct;
+  if (!Object.hasOwn(raw, "radius") && innerPct !== undefined && parsedOuterPct !== undefined) {
+    const targetOuter = Math.max(50, Math.min(outerPct, Math.floor(((size.width - 2 * labelNeed) / minDim) * 100)));
+    if (targetOuter < outerPct) {
+      const targetInner = Math.max(30, Math.round((innerPct * targetOuter) / outerPct));
+      next.radius = [`${targetInner}%`, `${targetOuter}%`];
+      finalOuter = targetOuter;
+    }
+  }
+  next.labelLine = withDefaults(ensureObject(item.labelLine), { length: 10, length2: 10 });
+  const textBudget = Math.max(72, Math.floor((size.width - minDim * (finalOuter / 100)) / 2 - 28));
+  next.label = withDefaults(label, {
+    overflow: "break",
+    edgeDistance: 8,
+    ...(Math.ceil(maxUnits * fontSize * 1.15) > textBudget ? { width: textBudget } : {})
+  });
+  return next;
+}
+
 /** 按原始位置和尺寸补齐系列默认值，避免形成第三个互斥定位参数。 */
 function fitSeries(item: JsonObject, raw: JsonObject, safeTop: number, size: SeriesLayoutSize, fontSize: number): JsonObject {
   const { type } = item;
+  if (type === "pie") return fitPieSeries(item, raw, size, fontSize);
   if (type !== "sankey" && type !== "treemap" && type !== "funnel") return item;
   const declared = { ...raw, ...item };
   const defaults: JsonObject = {};

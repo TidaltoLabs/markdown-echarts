@@ -15,6 +15,13 @@ updated: 2026-12-06
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-06
+
+### 修复
+
+- 紧凑画布下饼图外侧长标签超过单侧可用空间时，按文本逻辑宽度按比例收缩默认环形半径并补齐 `overflow: "break"`、`edgeDistance: 8` 与紧凑引导线，避免标签被省略截断。
+- 修复 `prepareInteractiveChartOption()` 展开态关闭动画时误用未经过布局适配的 `series` 覆盖 `applyChartLayout()` 结果的问题。
+
 ## [0.5.2] - 2026-12-06
 
 ### 修复

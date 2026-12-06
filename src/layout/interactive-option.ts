@@ -76,7 +76,7 @@ export function prepareInteractiveChartOption(
   const option = applyChartLayout(themed, rawOption, stats, layout);
   if (layout.mode !== "expanded" || options.disableAnimationOnExpanded === false) return option;
 
-  const { series } = themed;
+  const { series } = option;
   return {
     ...option,
     animation: false,

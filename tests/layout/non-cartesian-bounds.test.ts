@@ -1,3 +1,4 @@
+import { init, type EChartsOption } from "echarts";
 import { expect, it } from "vitest";
 import { prepareChartRenderOptions } from "../../src/browser.js";
 import {
@@ -149,4 +150,111 @@ it("公开交互和静态入口消费同一系列边界并保留主题安全验�
     expect(prepared.grid).toBeUndefined();
     expect((interactive.series as JsonObject[])[0]?.top).toBe(series?.top);
   }
+});
+
+it("紧凑画布下饼图外侧长标签收缩默认半径并避免 SVG 文本截断", () => {
+  const pieOption: JsonObject = {
+    title: { left: "center", text: "近 7 天 Data API 失败归因占比（客户端 vs 服务端）" },
+    series: [{
+      type: "pie",
+      name: "失败归因",
+      data: [
+        { name: "SQL_INVALID(客户端)", value: 578 },
+        { name: "API_NOT_FOUND(客户端)", value: 125 },
+        { name: "PARAM_INVALID(客户端)", value: 58 },
+        { name: "ACCESS_DENIED(客户端)", value: 46 },
+        { name: "DS_UNAVAILABLE(服务端)", value: 37 }
+      ]
+    }]
+  };
+
+  for (const width of [540, 637]) {
+    const prepared = prepareInteractiveChartOption(pieOption, {
+      theme: "aurora-glass",
+      layout: { mode: "card", width, height: 360 }
+    });
+    const [series] = prepared.series as JsonObject[];
+    expect(series?.radius).not.toEqual(["42%", "70%"]);
+    expect(series?.labelLine).toMatchObject({ length: 10, length2: 10 });
+    expect(series?.label).toMatchObject({ overflow: "break", edgeDistance: 8 });
+
+    const chart = init(null, undefined, { renderer: "svg", ssr: true, width, height: 360 });
+    try {
+      chart.setOption(prepared as EChartsOption);
+      const svg = chart.renderToSVGString();
+      expect(svg).toContain("API_NOT_FOUND(客户端)");
+      expect(svg).not.toContain("API_NOT_FOUND(" + "...");
+      expect(svg).not.toContain("API_NOT_FOUND(…");
+    } finally {
+      chart.dispose();
+    }
+  }
+
+  const expandedPie = prepareInteractiveChartOption(pieOption, {
+    theme: "aurora-glass",
+    layout: { mode: "expanded", width: 1360, height: 680 }
+  });
+  expect((expandedPie.series as JsonObject[])[0]).toMatchObject({
+    radius: ["42%", "70%"],
+    animation: false
+  });
+});
+
+it("饼图边界尊重显式配置、非标准半径、内侧标签与无效画布尺寸", () => {
+  const longData = [{ name: "超长接口调用失败归因说明文本_A\n补充", value: 10 }];
+  const rawPieOnly = { series: [{ type: "pie", data: longData }] };
+  const withThemeRadius = {
+    series: [{ type: "pie", radius: ["42%", "70%"], data: longData }]
+  };
+  // 极窄画布触发 label.width 折行预算与内半径下限 30%
+  const veryNarrow = layout(withThemeRadius, { mode: "card", width: 320, height: 320 }, rawPieOnly);
+  const [narrowPie] = veryNarrow.series as JsonObject[];
+  expect(narrowPie?.radius).toEqual(["30%", "50%"]);
+  expect(narrowPie?.label).toMatchObject({ overflow: "break", edgeDistance: 8, width: 72 });
+  // 外半径已在 50% 下限时不再继续收缩
+  expect(layout(veryNarrow as JsonObject, { mode: "card", width: 320, height: 320 }, rawPieOnly).series).toEqual(veryNarrow.series);
+
+  // 原始输入已显式声明 radius 或使用非二元百分比 radius 时保持原 radius 不变
+  const explicitRadiusRaw = { series: [{ type: "pie", radius: ["40%", "65%"], data: longData }] };
+  const keptExplicit = layout(explicitRadiusRaw, { mode: "card", width: 420, height: 320 }, explicitRadiusRaw);
+  expect((keptExplicit.series as JsonObject[])[0]?.radius).toEqual(["40%", "65%"]);
+
+  const stringRadius = { series: [{ type: "pie", radius: "70%", label: { fontSize: 14 }, data: longData }] };
+  const keptString = layout(stringRadius, { mode: "card", width: 420, height: 320 }, stringRadius);
+  expect((keptString.series as JsonObject[])[0]?.radius).toBe("70%");
+
+  // 内侧/隐藏标签、无有效名称、无效画布尺寸直接原样保留引用
+  const skippedCases = {
+    series: [
+      { type: "pie", label: { show: false }, data: longData },
+      { type: "pie", label: { position: "inside" }, data: longData },
+      { type: "pie", label: { position: "inner" }, data: longData },
+      { type: "pie", label: { position: "center" }, data: longData },
+      { type: "pie", data: [{ value: 1 }, { name: 42, value: 2 }] }
+    ]
+  } as unknown as JsonObject;
+  const skippedResult = layout(skippedCases, { mode: "card", width: 320, height: 320 });
+  expect(skippedResult.series).toEqual(skippedCases.series);
+  for (const [i, item] of (skippedResult.series as JsonObject[]).entries()) {
+    expect(item).toBe((skippedCases.series as JsonObject[])[i]);
+  }
+  expect(layout(withThemeRadius, { mode: "card", width: 0, height: 320 })).toBe(withThemeRadius);
+  expect(layout(withThemeRadius, { mode: "card", width: NaN, height: 320 })).toBe(withThemeRadius);
+});
+
+it("展开态开启默认禁用动画时保留 applyChartLayout 调整后的系列边界", () => {
+  const theme = resolveTheme("aurora-glass");
+  if (theme.kind !== "definition") throw new Error("缺少验收主题");
+  const option: JsonObject = {
+    title: { text: "流向分析" },
+    series: [sankey, null] as unknown as JsonObject[]
+  };
+  const interactive = prepareInteractiveChartOption(option, {
+    theme: theme.definition,
+    layout: { mode: "expanded", width: 1200, height: 680 }
+  });
+  const [first, second] = interactive.series as JsonObject[];
+  expect(interactive.animation).toBe(false);
+  expect(first).toMatchObject({ top: 58, bottom: 16, right: "20%", animation: false });
+  expect(second).toBeNull();
 });
