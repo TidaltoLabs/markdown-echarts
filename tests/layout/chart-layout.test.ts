@@ -222,3 +222,66 @@ it("保留没有可见标题或图例冲突的字符串留白", () => {
   expect(applyChartLayout(withTitle, withTitle, deriveThemeStats(withTitle), layout).grid)
     .toMatchObject({ ...input.grid, top: 44 });
 });
+
+it("为堆叠柱图和饼图注入展示分层占比与合计的安全 Tooltip 格式化器", () => {
+  const stacked = prepareInteractiveChartOption({
+    xAxis: { type: "category", data: ["一厂", "二厂"] },
+    yAxis: [null, { type: "value" }],
+    series: [
+      { name: "正常", type: "bar", stack: "total", data: [80, 50] },
+      { name: "异常", type: "bar", stack: "total", data: [20, 50] },
+      { type: "bar", stack: "total", data: [1, 2] },
+      { name: "趋势", type: "line", data: [5, 6] }
+    ]
+  }, { theme });
+  const fmt = (stacked.tooltip as { formatter?: (p: unknown) => string })?.formatter;
+  expect(fmt).toBeTypeOf("function");
+  const html = fmt!([
+    { axisValueLabel: "一厂<script>", seriesName: "正常", value: 80, marker: "•" },
+    { seriesName: "异常", value: 20, marker: "•" },
+    { value: null },
+    { seriesName: "趋势", value: 5, marker: "•" }
+  ]);
+  expect(html).toContain("&lt;script&gt;");
+  expect(html).toContain("80.0%");
+  expect(html).toContain("20.0%");
+  expect(html).toContain("趋势");
+  expect(html).toContain("合计: 100");
+  // 单对象参数、空数组与无标题分支
+  expect(fmt!({ name: "", value: 10 })).toContain("10");
+  expect(fmt!([])).toBe("");
+
+  // 显式 tooltip.formatter 时不覆盖
+  const explicitTooltip = prepareInteractiveChartOption({
+    xAxis: { type: "category", data: ["一厂"] },
+    tooltip: { formatter: "{b}: {c}" },
+    series: [{ type: "pie", data: [{ name: "一厂", value: 1 }] }]
+  }, { theme });
+  expect((explicitTooltip.tooltip as { formatter?: unknown }).formatter).toBe("{b}: {c}");
+
+  const pctStacked = prepareInteractiveChartOption({
+    xAxis: { type: "category", data: ["一厂"] },
+    yAxis: { type: "value", min: 0, max: 100, axisLabel: { formatter: "{value}%" } },
+    series: [
+      { name: "正常", type: "bar", stack: "total", data: [75.5] },
+      { name: "异常", type: "bar", stack: "total", data: [24.5] }
+    ]
+  });
+  const pctFmt = (pctStacked.tooltip as { formatter?: (p: unknown) => string })?.formatter;
+  const pctHtml = pctFmt!([
+    { axisValueLabel: "一厂", seriesName: "正常", value: 75.5, marker: "•" },
+    { axisValueLabel: "一厂", seriesName: "异常", value: 24.5, marker: "•" }
+  ]);
+  expect(pctHtml).toContain("75.5%");
+  expect(pctHtml).not.toContain("合计:");
+
+  const pieOpt = prepareInteractiveChartOption({
+    series: [{ type: "pie", name: "分厂人数", data: [{ name: "一厂", value: 60 }, { name: "二厂", value: 40 }] }]
+  });
+  const pieFmt = (pieOpt.tooltip as { formatter?: (p: unknown) => string })?.formatter;
+  expect(pieFmt).toBeTypeOf("function");
+  const pieHtml = pieFmt!({ seriesName: "分厂人数", name: "一厂", value: 60, percent: 60, marker: "•" });
+  expect(pieHtml).toContain("60");
+  expect(pieHtml).toContain("60.0%");
+  expect(pieFmt!({})).toContain("-");
+});

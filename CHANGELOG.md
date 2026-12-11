@@ -15,6 +15,13 @@ updated: 2026-12-11
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-11
+
+### 新增
+
+- 在 `src/security-policy.ts` 新增并公开导出 `validateChartOptionSecurity()` 纯 JSON 递归安全扫描接口，同步对齐 Python 端危险协议、HTML 标签与 JS 表达式防护规则。
+- 在 `prepareInteractiveChartOption()` 为多系列同 `stack` 分层堆叠柱状图与饼图注入安全原生 Tooltip 格式化器，悬停自动计算展示各分层占比及当柱合计。
+
 ## [0.5.4] - 2026-12-11
 
 ### 维护

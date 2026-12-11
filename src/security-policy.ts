@@ -85,7 +85,7 @@ const allowedToolboxFeatures = new Set([
 
 /** @internal 供主题校验复用，避免两套安全策略漂移 */
 export const unsafeStringPattern =
-  /^(?:javascript|file|https?):|^\/\/|^data:|url\s*\(|image:\/\//iu;
+  /^(?:javascript|vbscript|blob|file|https?):|^\/\/|^data:|url\s*\(|image:\/\/|<\s*(?:script|iframe|svg|object|embed|img|link|style)\b|\bon[a-z]+\s*=|^\s*function\s*\(|\s=>\s|\b(?:eval|new\s+Function|setTimeout|setInterval)\s*\(/iu;
 
 interface TraversalState {
   nodes: number;
@@ -147,12 +147,6 @@ function normalizeValue(
         `${optionPath(path)} 字符串长度不能超过 ${limits.maxStringLength}`
       );
     }
-    if (unsafeStringPattern.test(value.trim())) {
-      throw new EChartsFenceError(
-        "UNSAFE_OPTION",
-        `${optionPath(path)} 包含被禁止的外部资源或危险 URL`
-      );
-    }
     if (
       path.at(-1) === "formatter" &&
       (value.includes("<") || value.includes(">"))
@@ -160,6 +154,12 @@ function normalizeValue(
       throw new EChartsFenceError(
         "UNSAFE_OPTION",
         `${optionPath(path)} 只允许不含 HTML 的模板字符串`
+      );
+    }
+    if (unsafeStringPattern.test(value.trim())) {
+      throw new EChartsFenceError(
+        "UNSAFE_OPTION",
+        `${optionPath(path)} 包含被禁止的外部资源、危险 URL 或脚本表达式`
       );
     }
     return value;
@@ -443,4 +443,27 @@ export function normalizeAndValidateEChartsOption(
   assertSafeToolbox(normalized);
   assertSafeTransforms(normalized);
   return normalized;
+}
+
+/**
+ * 对任意纯 JSON 配置对象执行递归安全扫描（深度、节点上限、原型链、禁用键与危险字符串）。
+ * 验证通过返回 null；存在安全风险或结构非法时返回可读错误说明。
+ */
+export function validateChartOptionSecurity(
+  value: unknown,
+  limits: EChartsSecurityLimits = defaultEChartsSecurityLimits
+): string | null {
+  try {
+    const normalized = normalizeValue(value, [], 0, { nodes: 0 }, limits);
+    if (
+      normalized === null ||
+      Array.isArray(normalized) ||
+      typeof normalized !== "object"
+    ) {
+      return "option 必须是普通对象";
+    }
+    return null;
+  } catch (error) {
+    return (error as Error).message;
+  }
 }

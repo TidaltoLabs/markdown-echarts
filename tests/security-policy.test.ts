@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   defaultEChartsSecurityLimits,
-  normalizeAndValidateEChartsOption
+  normalizeAndValidateEChartsOption,
+  validateChartOptionSecurity
 } from "../src/index.js";
 
 describe("normalizeAndValidateEChartsOption", () => {
@@ -209,4 +210,13 @@ describe("normalizeAndValidateEChartsOption", () => {
       })).toThrow(/option\.dataset\.transform 只允许内置 filter 或 sort/u);
     }
   );
+
+  it("validateChartOptionSecurity 兼容普通 JSON 元数据并拦截 JS/HTML/协议载荷", () => {
+    expect(validateChartOptionSecurity({ caption: "合格率 >= 90%", label: "< 50 人" })).toBeNull();
+    expect(validateChartOptionSecurity(null)).toMatch(/普通对象/u);
+    expect(validateChartOptionSecurity([])).toMatch(/普通对象/u);
+    expect(validateChartOptionSecurity({ label: "<img src=x onerror=alert(1)>" })).toMatch(/禁止/u);
+    expect(validateChartOptionSecurity({ title: "function() { return 1; }" })).toMatch(/禁止/u);
+    expect(validateChartOptionSecurity({ link: "vbscript:alert(1)" })).toMatch(/禁止属性/u);
+  });
 });
