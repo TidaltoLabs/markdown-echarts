@@ -2,7 +2,7 @@
 title: 变更记录
 type: changelog
 status: active
-updated: 2026-12-06
+updated: 2026-12-11
 ---
 
 # CHANGELOG
@@ -14,6 +14,12 @@ updated: 2026-12-06
 ---
 
 ## [Unreleased]
+
+## [0.5.4] - 2026-12-11
+
+### 维护
+
+- 切换发布流水线至 GitHub Actions npm OIDC Trusted Publishing 溯源发布并补齐自动 GitHub Release 产物归档。
 
 ## [0.5.3] - 2026-12-06
 
