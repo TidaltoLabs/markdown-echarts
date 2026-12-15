@@ -18,6 +18,17 @@ function toFiniteNumber(raw: unknown): number | null {
   return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
 }
 
+/** 净化 richText 模式下的系列色标前缀，避免把 HTML `<span>` 标签透传成纯文本。 */
+function sanitizeRichTextMarker(marker: unknown): string {
+  if (typeof marker === "string") {
+    const trimmed = marker.trim();
+    if (trimmed.length > 0 && !trimmed.includes("<")) {
+      return marker.endsWith(" ") ? marker : `${marker} `;
+    }
+  }
+  return "● ";
+}
+
 function formatCompactNumber(val: number): string {
   return Number.isInteger(val) ? val.toLocaleString("zh-CN") : Number(val.toFixed(2)).toLocaleString("zh-CN");
 }
@@ -32,6 +43,20 @@ function isPercentFormattedAxis(yAxis: unknown): boolean {
   ));
 }
 
+/** 格式化单条系列提示文本，按模式切换纯文本换行（richText）或转义 HTML。 */
+function formatSeriesTooltipRow(
+  marker: string,
+  seriesName: string,
+  valueText: string,
+  suffix: string,
+  isHtmlMode: boolean
+): string {
+  if (isHtmlMode) {
+    return `<div>${marker}${escapeHtml(seriesName)}: <b>${escapeHtml(valueText)}</b>${suffix}</div>`;
+  }
+  return `${marker}${seriesName}: ${valueText}${suffix}`;
+}
+
 /** 为饼图及同 stack 分层堆叠柱图补充安全原生 Tooltip（展示分层占比与当柱合计）。 */
 function injectInteractiveTooltip(option: Record<string, unknown>, rawOption: JsonObject): Record<string, unknown> {
   const rawTooltip = option.tooltip;
@@ -41,6 +66,8 @@ function injectInteractiveTooltip(option: Record<string, unknown>, rawOption: Js
       : {};
   if (tooltipObj.formatter !== undefined || !Array.isArray(rawOption.series)) return option;
 
+  // 安全净化阶段默认强制 `renderMode: "richText"`，该模式下 ECharts 会将 HTML 原样渲染，仅显式 html 模式才输出标签。
+  const isHtmlMode = tooltipObj.renderMode === "html";
   const seriesObjs = rawOption.series.filter((item): item is JsonObject => isJsonObject(item));
   const stackCounts = new Map<string, number>();
   for (const s of seriesObjs) {
@@ -70,7 +97,7 @@ function injectInteractiveTooltip(option: Record<string, unknown>, rawOption: Js
         formatter(params: unknown) {
           const items = Array.isArray(params) ? params : [params];
           const first = (items[0] ?? {}) as { axisValueLabel?: unknown; name?: unknown };
-          const header = escapeHtml(String(first.axisValueLabel ?? first.name ?? ""));
+          const headerText = String(first.axisValueLabel ?? first.name ?? "");
           let stackedTotal = 0;
           for (const it of items) {
             const p = it as { seriesName?: unknown; value?: unknown };
@@ -79,29 +106,39 @@ function injectInteractiveTooltip(option: Record<string, unknown>, rawOption: Js
               stackedTotal += num;
             }
           }
-          const lines: string[] = header ? [`<div style="font-weight:600;margin-bottom:4px;">${header}</div>`] : [];
+          const lines: string[] = [];
+          if (headerText) {
+            lines.push(
+              isHtmlMode
+                ? `<div style="font-weight:600;margin-bottom:4px;">${escapeHtml(headerText)}</div>`
+                : headerText
+            );
+          }
           for (const it of items) {
             const p = it as { marker?: unknown; seriesName?: unknown; value?: unknown };
             const sName = String(p.seriesName ?? "");
             const num = toFiniteNumber(p.value);
-            const marker = typeof p.marker === "string" ? p.marker : "";
+            const marker = isHtmlMode ? (typeof p.marker === "string" ? p.marker : "") : sanitizeRichTextMarker(p.marker);
             if (num === null) {
-              lines.push(`<div>${marker}${escapeHtml(sName)}: -</div>`);
+              lines.push(isHtmlMode ? `<div>${marker}${escapeHtml(sName)}: -</div>` : `${marker}${sName}: -`);
             } else if (isPercentAxis && stackedSeriesNames.has(sName)) {
-              lines.push(`<div>${marker}${escapeHtml(sName)}: <b>${formatCompactNumber(num)}%</b></div>`);
+              lines.push(formatSeriesTooltipRow(marker, sName, `${formatCompactNumber(num)}%`, "", isHtmlMode));
             } else if (stackedSeriesNames.has(sName) && stackedTotal > 0) {
               const pct = ((num / stackedTotal) * 100).toFixed(1);
-              lines.push(`<div>${marker}${escapeHtml(sName)}: <b>${formatCompactNumber(num)}</b> (${pct}%)</div>`);
+              lines.push(formatSeriesTooltipRow(marker, sName, formatCompactNumber(num), ` (${pct}%)`, isHtmlMode));
             } else {
-              lines.push(`<div>${marker}${escapeHtml(sName)}: <b>${formatCompactNumber(num)}</b></div>`);
+              lines.push(formatSeriesTooltipRow(marker, sName, formatCompactNumber(num), "", isHtmlMode));
             }
           }
           if (!isPercentAxis && stackedTotal > 0) {
+            const totalText = `合计: ${formatCompactNumber(stackedTotal)}`;
             lines.push(
-              `<div style="margin-top:4px;padding-top:4px;border-top:1px solid rgba(148,163,184,0.3);font-weight:600;">合计: ${formatCompactNumber(stackedTotal)}</div>`
+              isHtmlMode
+                ? `<div style="margin-top:4px;padding-top:4px;border-top:1px solid rgba(148,163,184,0.3);font-weight:600;">${totalText}</div>`
+                : totalText
             );
           }
-          return lines.join("");
+          return lines.join(isHtmlMode ? "" : "\n");
         }
       }
     };
@@ -116,15 +153,19 @@ function injectInteractiveTooltip(option: Record<string, unknown>, rawOption: Js
         trigger: "item",
         formatter(params: unknown) {
           const p = params as { marker?: unknown; seriesName?: unknown; name?: unknown; value?: unknown; percent?: unknown };
-          const marker = typeof p.marker === "string" ? p.marker : "";
-          const name = escapeHtml(String(p.name ?? ""));
+          const rawName = String(p.name ?? "");
           const val = toFiniteNumber(p.value);
           const pct = typeof p.percent === "number" && Number.isFinite(p.percent) ? `${p.percent.toFixed(1)}%` : "";
           const valText = val !== null ? formatCompactNumber(val) : "-";
-          const sName = typeof p.seriesName === "string" && p.seriesName
-            ? `<div style="font-size:12px;opacity:0.8;margin-bottom:2px;">${escapeHtml(p.seriesName)}</div>`
+          const marker = isHtmlMode ? (typeof p.marker === "string" ? p.marker : "") : sanitizeRichTextMarker(p.marker);
+          const seriesName = typeof p.seriesName === "string" ? p.seriesName : "";
+          const titlePrefix = seriesName
+            ? (isHtmlMode ? `<div style="font-size:12px;opacity:0.8;margin-bottom:2px;">${escapeHtml(seriesName)}</div>` : `${seriesName}\n`)
             : "";
-          return `${sName}<div>${marker}${name}: <b>${valText}</b>${pct ? ` (${pct})` : ""}</div>`;
+          const itemLine = isHtmlMode
+            ? `<div>${marker}${escapeHtml(rawName)}: <b>${valText}</b>${pct ? ` (${pct})` : ""}</div>`
+            : `${marker}${rawName}: ${valText}${pct ? ` (${pct})` : ""}`;
+          return `${titlePrefix}${itemLine}`;
         }
       }
     };

@@ -2,7 +2,7 @@
 title: 变更记录
 type: changelog
 status: active
-updated: 2026-12-11
+updated: 2026-12-15
 ---
 
 # CHANGELOG
@@ -15,7 +15,12 @@ updated: 2026-12-11
 
 ## [Unreleased]
 
-## [0.5.5] - 2026-12-11
+## [0.5.6] - 2026-12-15
+
+### 修复
+
+- 修复 `prepareInteractiveChartOption()` 在预设安全净化开启 `tooltip.renderMode = "richText"` 时，为饼图与堆叠柱图注入的 `tooltip.formatter` 仍返回 HTML 字符串导致悬停框原样显示 `<div style=...>`/`<b>` 标签的问题；现默认输出多行纯文本并自动将 HTML `<span>` marker 净化为 `● `（显式 `renderMode: "html"` 时保留转义 HTML 分支）。
+- 修复 `applyChartLayout()` 在存在底部 `legend` 且横轴类目标签触发倾斜或多行折行时仍按固定 `54px/64px` 留白导致横轴文字与底部图例重叠的问题，现结合字体、折行行数、倾斜角垂直投影与底部图例位置动态抬高 `grid.bottom` 安全距离（短类目水平图表基线不变）。## [0.5.5] - 2026-12-11
 
 ### 新增
 

@@ -234,22 +234,62 @@ it("为堆叠柱图和饼图注入展示分层占比与合计的安全 Tooltip �
       { name: "趋势", type: "line", data: [5, 6] }
     ]
   }, { theme });
+  expect((stacked.tooltip as { renderMode?: string }).renderMode).toBe("richText");
   const fmt = (stacked.tooltip as { formatter?: (p: unknown) => string })?.formatter;
   expect(fmt).toBeTypeOf("function");
-  const html = fmt!([
-    { axisValueLabel: "一厂<script>", seriesName: "正常", value: 80, marker: "•" },
+  const richTextOut = fmt!([
+    { axisValueLabel: "一厂<script>", seriesName: "正常", value: 80, marker: "<span style=\"color:red\"></span>" },
     { seriesName: "异常", value: 20, marker: "•" },
     { value: null },
     { seriesName: "趋势", value: 5, marker: "•" }
   ]);
-  expect(html).toContain("&lt;script&gt;");
-  expect(html).toContain("80.0%");
-  expect(html).toContain("20.0%");
-  expect(html).toContain("趋势");
-  expect(html).toContain("合计: 100");
+  // richText 模式下绝不透传 HTML 标签或 HTML 实体，并净化 HTML marker
+  expect(richTextOut).not.toMatch(/<\/?(?:div|b|span)\b/iu);
+  expect(richTextOut).not.toContain("&lt;");
+  expect(richTextOut).toContain("● 正常: 80 (80.0%)");
+  expect(richTextOut).toContain("80.0%");
+  expect(richTextOut).toContain("20.0%");
+  expect(richTextOut).toContain("趋势");
+  expect(richTextOut).toContain("合计: 100");
   // 单对象参数、空数组与无标题分支
   expect(fmt!({ name: "", value: 10 })).toContain("10");
   expect(fmt!([])).toBe("");
+
+  // 显式指定 renderMode: "html" 且无安全覆盖时仍走转义 HTML 分支
+  const htmlExplicit = prepareInteractiveChartOption({
+    tooltip: { renderMode: "html" },
+    xAxis: { type: "category", data: ["一厂"] },
+    yAxis: { type: "value" },
+    series: [
+      { name: "正常", type: "bar", stack: "total", data: [80] },
+      { name: "异常", type: "bar", stack: "total", data: [20] },
+      { name: "空值", type: "bar", stack: "total", data: [null] },
+      { name: "参考", type: "line", data: [5] }
+    ]
+  });
+  const htmlFmt = (htmlExplicit.tooltip as { formatter?: (p: unknown) => string })?.formatter;
+  const htmlOut = htmlFmt!([
+    { axisValueLabel: "一厂<script>", seriesName: "正常", value: 80, marker: "•" },
+    { seriesName: "空值", value: null },
+    { seriesName: "参考", value: 5 }
+  ]);
+  expect(htmlOut).toContain("&lt;script&gt;");
+  expect(htmlOut).toContain("<b>80</b>");
+  expect(htmlOut).toContain("空值: -");
+  expect(htmlOut).toContain("参考: <b>5</b>");
+
+  const pctHtmlExplicit = prepareInteractiveChartOption({
+    tooltip: { renderMode: "html" },
+    xAxis: { type: "category", data: ["一厂"] },
+    yAxis: { type: "value", axisLabel: { formatter: "{value}%" } },
+    series: [
+      { name: "正常", type: "bar", stack: "total", data: [60] },
+      { name: "异常", type: "bar", stack: "total", data: [40] }
+    ]
+  });
+  const pctHtmlFmt = (pctHtmlExplicit.tooltip as { formatter?: (p: unknown) => string })?.formatter;
+  expect(pctHtmlFmt!([{ axisValueLabel: "一厂", seriesName: "正常", value: 60 }])).toContain("<b>60%</b>");
+  expect(pctHtmlFmt!([])).toBe("");
 
   // 显式 tooltip.formatter 时不覆盖
   const explicitTooltip = prepareInteractiveChartOption({
@@ -268,20 +308,75 @@ it("为堆叠柱图和饼图注入展示分层占比与合计的安全 Tooltip �
     ]
   });
   const pctFmt = (pctStacked.tooltip as { formatter?: (p: unknown) => string })?.formatter;
-  const pctHtml = pctFmt!([
+  const pctOut = pctFmt!([
     { axisValueLabel: "一厂", seriesName: "正常", value: 75.5, marker: "•" },
     { axisValueLabel: "一厂", seriesName: "异常", value: 24.5, marker: "•" }
   ]);
-  expect(pctHtml).toContain("75.5%");
-  expect(pctHtml).not.toContain("合计:");
+  expect(pctOut).not.toMatch(/<\/?(?:div|b|span)\b/iu);
+  expect(pctOut).toContain("75.5%");
+  expect(pctOut).not.toContain("合计:");
 
   const pieOpt = prepareInteractiveChartOption({
     series: [{ type: "pie", name: "分厂人数", data: [{ name: "一厂", value: 60 }, { name: "二厂", value: 40 }] }]
-  });
+  }, { theme });
   const pieFmt = (pieOpt.tooltip as { formatter?: (p: unknown) => string })?.formatter;
   expect(pieFmt).toBeTypeOf("function");
-  const pieHtml = pieFmt!({ seriesName: "分厂人数", name: "一厂", value: 60, percent: 60, marker: "•" });
-  expect(pieHtml).toContain("60");
-  expect(pieHtml).toContain("60.0%");
+  const pieText = pieFmt!({
+    seriesName: "分厂人数",
+    name: "手表体征",
+    value: 60,
+    percent: 60,
+    marker: "<span style=\"display:inline-block\"></span>"
+  });
+  expect(pieText).not.toMatch(/<\/?(?:div|b|span)\b/iu);
+  expect(pieText).toContain("分厂人数\n● 手表体征: 60 (60.0%)");
   expect(pieFmt!({})).toContain("-");
+
+  const pieHtmlOpt = prepareInteractiveChartOption({
+    tooltip: { renderMode: "html" },
+    series: [{ type: "pie", name: "分厂人数", data: [{ name: "一厂", value: 60 }] }]
+  });
+  const pieHtmlFmt = (pieHtmlOpt.tooltip as { formatter?: (p: unknown) => string })?.formatter;
+  expect(pieHtmlFmt!({ seriesName: "分厂", name: "一厂", value: 60, percent: 100, marker: "•" })).toContain("<b>60</b> (100.0%)");
+  expect(pieHtmlFmt!({})).toContain("<b>-</b>");
+
+  // 覆盖带自定义 formatter/rotate 的横轴 + 底部图例防重叠计算分支（含 marker 带空格、30°倾斜、dataset 无 axis.data 分支）
+  expect(fmt!({ axisValueLabel: "二厂", seriesName: "正常", value: 10, marker: "● " })).toContain("● 正常: 10");
+  const rotatedWithFormatter = prepareInteractiveChartOption({
+    legend: { bottom: 10 },
+    xAxis: [
+      { type: "value" },
+      { type: "category", data: ["长标签一二三四五六", "短标签"], axisLabel: { rotate: 30, formatter: "{value}", margin: 12, fontSize: 13 } },
+      { type: "category", data: Array.from({ length: 14 }, (_, i) => `单位编码名称${i}`) }
+    ],
+    yAxis: { type: "value" },
+    series: [{ type: "bar", data: [10, 20] }]
+  });
+  expect((rotatedWithFormatter.grid as { bottom: number }).bottom).toBeGreaterThan(80);
+
+  // 触发 autoTilt=30° 且 count < 14，以及 dataset 模式下无 axis.data 回退 stats.categoryCount
+  const tilt30 = prepareInteractiveChartOption({
+    legend: { bottom: 8 },
+    xAxis: { type: "category", data: ["一二三四五六七", "八", "九", "十", "十一"] },
+    yAxis: { type: "value" },
+    series: [{ type: "bar", data: [1, 2, 3, 4, 5] }]
+  }, { layout: { mode: "card", width: 260 } });
+  expect((tilt30.grid as { bottom: number }).bottom).toBeGreaterThan(54);
+
+  const tilt14Compact = prepareInteractiveChartOption({
+    legend: { bottom: 8 },
+    xAxis: { type: "category", data: Array.from({ length: 14 }, (_, i) => `一二三四${i}`) },
+    yAxis: { type: "value" },
+    series: [{ type: "bar", data: Array.from({ length: 14 }, (_, i) => i + 1) }]
+  }, { layout: { mode: "card", width: 600 } });
+  expect((tilt14Compact.grid as { bottom: number }).bottom).toBeGreaterThan(54);
+
+  const datasetBottom = prepareInteractiveChartOption({
+    legend: { bottom: 8 },
+    xAxis: { type: "category" },
+    yAxis: { type: "value" },
+    dataset: { source: [["名称", "值"], ["甲", 2]] },
+    series: [{ type: "bar" }]
+  });
+  expect((datasetBottom.grid as { bottom: number }).bottom).toBe(54);
 });

@@ -72,18 +72,91 @@ function wrapCategory(value: string, limit: number): string {
   return [...lines, line].join("\n");
 }
 
+/** 计算类目轴字号、单位宽度及自动倾斜角度（供边距估算与坐标轴样式复用）。 */
+function resolveCategoryAxisTilt(
+  axis: JsonObject,
+  label: JsonObject,
+  plotWidth: number,
+  fallbackCount: number,
+  baseFontSize: number,
+  allowTilt: boolean
+): { maxUnits: number; fontSize: number; autoTilt: boolean; autoRotate: number } {
+  const effectiveFontSize = typeof label.fontSize === "number" ? label.fontSize : baseFontSize;
+  const count = Array.isArray(axis.data) ? axis.data.length : fallbackCount;
+  const slotPx = plotWidth / Math.max(1, count);
+  const maxUnits = axisMaxUnits(axis);
+  const longestPx = maxUnits * effectiveFontSize;
+  const autoTilt = allowTilt && longestPx > slotPx * 0.94;
+  const autoRotate = autoTilt ? (longestPx > slotPx * 1.75 || count >= 14 ? 38 : 30) : 0;
+  return { maxUnits, fontSize: effectiveFontSize, autoTilt, autoRotate };
+}
+
+/**
+ * 估算横轴类目标签因倾斜或多行折行向下延伸的垂直像素投影高度（仅在存在倾斜或折行时返回正值）。
+ */
+function estimateHorizontalXAxisProjection(
+  option: JsonObject,
+  stats: ThemeStats,
+  layout: PlotLayout,
+  fontSize: number,
+  leftMargin: number,
+  rightMargin: number
+): number {
+  const axes = toObjectList(option.xAxis);
+  const wrapLimit = layout.mode === "expanded" ? 14 : 10;
+  const plotWidth = Math.max(1, layout.width - leftMargin - rightMargin);
+  let maxProjection = 0;
+
+  for (const axis of axes) {
+    if (!isCategoryAxis(axis)) continue;
+    const label = ensureObject(axis.axisLabel);
+    const { maxUnits, fontSize: effectiveFontSize, autoTilt, autoRotate } = resolveCategoryAxisTilt(
+      axis, label, plotWidth, stats.categoryCount, fontSize, true
+    );
+    const rotate = typeof label.rotate === "number" ? Math.abs(label.rotate) : autoRotate;
+
+    const hasCustomFormatter = Object.hasOwn(label, "formatter") || Object.hasOwn(label, "rich");
+    const wrappedLines = hasCustomFormatter
+      ? 1
+      : Math.min(3, Math.max(1, Math.ceil(maxUnits / wrapLimit)));
+
+    if (rotate <= 0 && wrappedLines <= 1) continue;
+
+    const lineUnits = hasCustomFormatter ? maxUnits : Math.min(maxUnits, wrapLimit);
+    const lineWidthPx = lineUnits * effectiveFontSize;
+    const labelMargin = typeof label.margin === "number" ? label.margin : (autoTilt ? 10 : 8);
+    const lineHeightPx = effectiveFontSize * 1.25;
+    const rad = (Math.min(90, rotate) * Math.PI) / 180;
+    const projection = rotate > 0
+      ? lineWidthPx * Math.sin(rad) + wrappedLines * lineHeightPx * Math.cos(rad) + labelMargin
+      : wrappedLines * lineHeightPx + labelMargin;
+    maxProjection = Math.max(maxProjection, Math.ceil(projection));
+  }
+
+  if (maxProjection <= 0) return 0;
+  const maxCap = layout.mode === "expanded" ? 112 : 84;
+  return Math.min(maxCap, maxProjection);
+}
+
 /**
  * 由类目统计、标题和图例的位置计算网格默认留白。
  * @param option 已应用主题的配置
  * @param stats 图表统计
- * @param expanded 宿主是否要求宽幅布局
+ * @param layout 宿主尺寸与档位
  * @param fontSize 用于估算轴名称的字号
  * @returns 四个方向的数字边距，以及标题和图例需要保护的垂直边
  */
-function gridMargins(option: JsonObject, stats: ThemeStats, expanded: boolean, fontSize: number): GridSpacing {
+function gridMargins(
+  option: JsonObject,
+  stats: ThemeStats,
+  layout: PlotLayout,
+  fontSize: number
+): GridSpacing {
+  const expanded = layout.mode === "expanded";
   const legends = toObjectList(option.legend);
   const topLegends = legends.filter((legend) => legendPlacement(legend) === "top");
-  const hasBottomLegend = legends.some((legend) => legendPlacement(legend) === "bottom");
+  const bottomLegends = legends.filter((legend) => legendPlacement(legend) === "bottom");
+  const hasBottomLegend = bottomLegends.length > 0;
   const titleOrAxis = Number(stats.hasTitle) + Number(stats.hasYAxisName);
   const topLevel = topLegends.length > 0 ? 2 + titleOrAxis : titleOrAxis;
   const tableTop = (expanded ? [36, 56, 68, 80, 92] : [24, 44, 54, 66, 76])[topLevel]!;
@@ -92,16 +165,31 @@ function gridMargins(option: JsonObject, stats: ThemeStats, expanded: boolean, f
     const legendTop = pixelPosition(legend.top);
     return legendTop === undefined ? margin : Math.max(margin, legendTop + legendClearance);
   }, tableTop);
+  const left = expanded ? 36 : 22;
   const minRight = stats.hasRightYAxis ? (expanded ? 64 : 48) : (expanded ? 40 : 24);
   const nameRight = stats.maxXAxisNameUnits > 0
     ? Math.min(expanded ? 140 : 96, Math.ceil(stats.maxXAxisNameUnits * fontSize + 34))
     : 0;
+  const right = Math.max(minRight, nameRight);
+  const baseBottom = hasBottomLegend ? (expanded ? 64 : 54) : (expanded ? 36 : 26);
+  let bottom = baseBottom;
+  if (hasBottomLegend) {
+    const xProjection = estimateHorizontalXAxisProjection(option, stats, layout, fontSize, left, right);
+    if (xProjection > 0) {
+      const legendMaxBottom = bottomLegends.reduce((maxPx, legend) => {
+        const b = pixelPosition(legend.bottom);
+        return b === undefined ? maxPx : Math.max(maxPx, b);
+      }, expanded ? 12 : 8);
+      const legendClearanceBottom = legendMaxBottom + (expanded ? 28 : 24);
+      bottom = Math.max(baseBottom, legendClearanceBottom + xProjection);
+    }
+  }
   return {
     margins: {
-      left: expanded ? 36 : 22,
-      right: Math.max(minRight, nameRight),
+      left,
+      right,
       top,
-      bottom: hasBottomLegend ? (expanded ? 64 : 54) : (expanded ? 36 : 26)
+      bottom
     },
     protectTop: topLegends.length > 0 || toObjectList(option.title).some((title) => title.show !== false),
     protectBottom: hasBottomLegend
@@ -237,14 +325,12 @@ function styleAxis(
   if (!isCategoryAxis(axis)) {
     return styledLabel === label ? axis : { ...axis, axisLabel: styledLabel };
   }
-  const fontSize = typeof styledLabel.fontSize === "number" ? styledLabel.fontSize : context.fontSize;
   const width = Math.max(1, context.layout.width - context.margins.left - context.margins.right);
-  const count = Array.isArray(axis.data) ? axis.data.length : context.stats.categoryCount;
-  const slotPx = width / Math.max(1, count);
-  const longest = axisMaxUnits(axis) * fontSize;
-  const tilt = horizontalAxis && longest > slotPx * 0.94;
-  const defaults = tilt
-    ? { rotate: longest > slotPx * 1.75 || count >= 14 ? 38 : 30, align: "right", verticalAlign: "top", margin: 10 }
+  const { autoTilt, autoRotate } = resolveCategoryAxisTilt(
+    axis, styledLabel, width, context.stats.categoryCount, context.fontSize, horizontalAxis
+  );
+  const defaults = autoTilt
+    ? { rotate: autoRotate, align: "right", verticalAlign: "top", margin: 10 }
     : {};
   const nextLabel: Record<string, unknown> = withDefaults(styledLabel, defaults);
   if (!Object.hasOwn(label, "formatter") && !Object.hasOwn(label, "rich")) {
@@ -301,7 +387,7 @@ export function applyChartLayout(
   }
   const { fontSize: configuredSize } = ensureObject(option.textStyle);
   const fontSize = typeof configuredSize === "number" ? configuredSize : 12;
-  const { margins, protectTop, protectBottom } = gridMargins(fitted, stats, expanded, fontSize);
+  const { margins, protectTop, protectBottom } = gridMargins(fitted, stats, layout, fontSize);
   const spans = {
     ...(protectTop ? { top: height } : {}),
     ...(protectBottom ? { bottom: height } : {})
