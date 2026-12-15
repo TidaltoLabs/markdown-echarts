@@ -45,6 +45,12 @@ export interface ThemeListEntry {
   kind: "semantic" | "native" | "preset";
 }
 
+/** 主题扩展元数据，供无头渲染服务暴露能力清单与自动选择兜底底色 */
+export interface EChartsThemeMetadata extends ThemeListEntry {
+  darkMode: boolean;
+  defaultBackground: string;
+}
+
 const nativeThemes = new Map(
   officialThemes.map((theme) => [theme.name, theme])
 );
@@ -93,6 +99,64 @@ export function listThemes(registry?: CompiledThemeRegistry): ThemeListEntry[] {
       kind: theme.kind
     }))
   ];
+}
+
+function resolveDefinitionBackground(definition: ThemeDefinition): {
+  darkMode: boolean;
+  defaultBackground: string;
+} {
+  if (definition.kind === "preset") {
+    const darkMode = definition.meta.mode === "dark";
+    const bg =
+      definition.tokens.colors.exportBg ??
+      (definition.tokens.colors.canvasBg === "transparent"
+        ? darkMode
+          ? "#0f172a"
+          : "#ffffff"
+        : definition.tokens.colors.canvasBg);
+    return { darkMode, defaultBackground: bg };
+  }
+  const darkMode = Boolean(definition.tokens.colors?.darkMode ?? definition.native.darkMode);
+  const nativeBg =
+    typeof definition.native.backgroundColor === "string" &&
+    definition.native.backgroundColor !== "transparent"
+      ? definition.native.backgroundColor
+      : undefined;
+  const bg =
+    definition.tokens.colors?.exportBg ??
+    nativeBg ??
+    (darkMode ? "#100c2a" : "#ffffff");
+  return { darkMode, defaultBackground: bg };
+}
+
+/**
+ * 列出全部可用主题及其明暗基调、默认导出的背景底色元数据。
+ *
+ * @param registry 当前项目生成的注册表
+ * @returns 带明暗标记与默认底色的主题元数据列表
+ */
+export function describeEChartsThemes(
+  registry?: CompiledThemeRegistry
+): EChartsThemeMetadata[] {
+  const entries = listThemes(registry);
+  return entries.map((entry): EChartsThemeMetadata => {
+    if (entry.kind === "semantic") {
+      const darkMode = entry.name === "dark";
+      return {
+        ...entry,
+        darkMode,
+        defaultBackground: darkMode ? "#100c2a" : "#ffffff"
+      };
+    }
+    const resolved = resolveTheme(entry.name, registry) as {
+      kind: "definition";
+      definition: ThemeDefinition;
+    };
+    return {
+      ...entry,
+      ...resolveDefinitionBackground(resolved.definition)
+    };
+  });
 }
 
 /**

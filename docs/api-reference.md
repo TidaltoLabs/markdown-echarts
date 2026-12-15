@@ -1,6 +1,6 @@
 # markdown-echarts 完整 API 与参数参考
 
-本文档系统汇总 `@tidaltolabs/markdown-echarts@0.5.5` 的全部入口导出（主入口、`./browser` 与 `./build` CLI）。完整操作演示与错误排障亦可参阅 [USAGE.md](USAGE.md)。
+本文档系统汇总 `@tidaltolabs/markdown-echarts@0.6.0` 的全部入口导出（主入口、`./browser` 与 `./build` CLI）。完整操作演示与错误排障亦可参阅 [USAGE.md](USAGE.md)。
 
 ---
 
@@ -29,9 +29,9 @@
 
 ### 1.3 图表主题引擎与布局 (`theme/*`, `layout/*`)
 
-- `resolveTheme(name, registry?)` / `listThemes(registry?)` / `assertKnownThemeName(name, registry?)`（内置 `semanticThemeNames = ["document", "light", "dark"]` + 预设 `aurora-glass` / `midnight-glass` / `editorial`）
+- `resolveTheme(name, registry?)` / `listThemes(registry?)` / `describeEChartsThemes(registry?)` / `assertKnownThemeName(name, registry?)`（内置 `semanticThemeNames = ["document", "light", "dark"]`、36 套官方主题与预设 `aurora-glass` / `midnight-glass` / `editorial`）
 - `applyThemePreset(option: JsonObject, definition: PresetThemeDefinition, stats: ThemeStats)`、`deriveThemeStats(option)`
-- `applyChartLayout(option: JsonObject, rawOption: JsonObject, stats: ThemeStats, layout: PlotLayout)`、`prepareInteractiveChartOption(option, options)`、`computeExpandedChartDimensions(stats, baseHeight=360)`、`planPngSampling(dimensions)`
+- `applyChartLayout(option: JsonObject, rawOption: JsonObject, stats: ThemeStats, layout: PlotLayout)`、`prepareInteractiveChartOption(option, options)`、`computeExpandedChartDimensions(stats, baseHeight=360)`、`planPngSampling(dimensions)`、`planStandaloneEChartsGeometry(stats, input?, limits?)`
 
 ---
 
@@ -42,6 +42,7 @@
 | 导出符号 | 参数与默认值 | 说明 |
 |---|---|---|
 | `renderEChartsBlocks(root, options?)` | `outputMode: "interactive" \| "inline-svg" \| "svg-image" \| "png-image"`；`concurrency`；`timeoutMs`；`themeRegistry` / `resolveTheme` | 扫描 DOM 中已由插件渲染的占位容器并按模式挂载/冻结 ECharts，返回 `EChartsBlockRenderOutcome[]` |
+| `renderStandaloneECharts(host, source, options?)` | `theme`、`backgroundColor`、`width`/`height`、`outputWidth`/`outputHeight`、`scale`、`padding`、`autoExpand`、`engine` | 直接渲染单张 ECharts YAML 围栏或契约为独立安全 SVG 与几何规划，无需 Markdown DOM 占位节点 |
 | `renderEChartsBlock(element, options?)` / `disposeEChartsBlock` / `disposeEChartsBlocks` | — | 单块按需渲染与生命周期销毁 |
 | `freezeEChartsSvg(host, sourceSvg, outputMode, label)` / `freezeEChartsPng(host, instance, ...)` / `cloneSafeEChartsSvg` | — | 关闭动画并导出印刷级静态 SVG / 高分 PNG |
 | `defaultEChartsEngine` / `defaultEChartsCanvasEngine` | — | SVG / Canvas 默认按需 ECharts 引擎包装 |

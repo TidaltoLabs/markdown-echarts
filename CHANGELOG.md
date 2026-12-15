@@ -15,6 +15,15 @@ updated: 2026-12-15
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-15
+
+### 新增
+
+- 新增独立图表几何与超分规划器 `planStandaloneEChartsGeometry()` 及默认尺寸/像素安全边界常量（`src/layout/standalone-geometry.ts`），同时从主入口与 `./browser` 同源导出。
+- 新增 `describeEChartsThemes()` 与 `EChartsThemeMetadata`（`src/theme/registry.ts`），暴露全部语义/官方/预设主题的 `darkMode` 与默认导出背景色元数据。
+- 新增 `./browser` 独立渲染入口 `renderStandaloneECharts()`（`src/browser/render-standalone.ts`），支持直接输入 ECharts YAML 围栏或已规范化契约渲染为带 `xmlns` 的安全矢量 SVG，支持主题覆写、`backgroundColor: "transparent"`、超分参数与目标物理宽高规划。
+- 随 `markdown-kit` 全生态锁步统一升级版本号至 `0.6.0`。
+
 ## [0.5.6] - 2026-12-15
 
 ### 修复

@@ -1,6 +1,7 @@
 export * from "./dom-contract.js";
 export { applyChartLayout, type PlotLayout } from "./layout/chart-layout.js";
 export * from "./layout/expanded-dimensions.js";
+export * from "./layout/standalone-geometry.js";
 export { prepareInteractiveChartOption, type PrepareInteractiveChartOptions } from "./layout/interactive-option.js";
 export * from "./markdown-it-plugin.js";
 export * from "./normalize-spec.js";
