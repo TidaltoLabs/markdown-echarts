@@ -15,6 +15,10 @@ updated: 2026-12-15
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-17
+
+- 随 `markdown-kit` 全生态锁步统一升版至 `0.7.1`。
+
 ## [0.7.0] - 2026-12-17
 
 - 新增 `src/ai-repair.ts`（`repairAiEChartsYaml`）并接入 `parse-yaml.ts`，在 `security-policy.ts` 支持单对象 `series` 自动归一化为单元素数组，对齐 Python 端 ECharts v1 契约。
