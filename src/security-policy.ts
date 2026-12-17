@@ -438,6 +438,13 @@ export function normalizeAndValidateEChartsOption(
     );
   }
 
+  if (
+    normalized.series !== null &&
+    !Array.isArray(normalized.series) &&
+    typeof normalized.series === "object"
+  ) {
+    normalized.series = [normalized.series];
+  }
   assertSupportedTopLevelKeys(normalized);
   assertSupportedSeries(normalized, limits);
   assertSafeToolbox(normalized);

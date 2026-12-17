@@ -4,6 +4,7 @@ import {
   echartsFenceSpecSchema,
   type NormalizedEChartsFenceSpec
 } from "./protocol.js";
+import { repairAiEChartsYaml } from "./ai-repair.js";
 import { normalizeFenceSpecData } from "./normalize-spec.js";
 import { defaultMaxYamlSourceBytes, parseRestrictedYaml } from "./restricted-yaml.js";
 import type { EChartsSecurityLimits } from "./security-policy.js";
@@ -16,6 +17,7 @@ export interface ParseEChartsFenceOptions {
   maxSourceBytes?: number;
   securityLimits?: EChartsSecurityLimits;
   themeRegistry?: CompiledThemeRegistry;
+  repairAiYaml?: boolean;
 }
 
 export const defaultMaxEChartsFenceSourceBytes = defaultMaxYamlSourceBytes;
@@ -36,8 +38,10 @@ export function parseEChartsFence(
   source: string,
   options: ParseEChartsFenceOptions = {}
 ): NormalizedEChartsFenceSpec {
+  const preparedSource =
+    options.repairAiYaml === false ? source : repairAiEChartsYaml(source);
   const parsed = parseRestrictedYaml(
-    source,
+    preparedSource,
     options.maxSourceBytes ?? defaultMaxEChartsFenceSourceBytes
   );
   const result = sourceFenceSchema.safeParse(parsed);

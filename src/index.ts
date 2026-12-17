@@ -1,3 +1,4 @@
+export * from "./ai-repair.js";
 export * from "./dom-contract.js";
 export { applyChartLayout, type PlotLayout } from "./layout/chart-layout.js";
 export * from "./layout/expanded-dimensions.js";
