@@ -15,6 +15,11 @@ updated: 2026-12-15
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-18
+
+- `package.json` 声明精确 `sideEffects`（覆盖 `./dist/browser.js`、`./dist/browser/engine.js`、`./dist/browser/canvas-engine.js` 与 `./styles/*.css`），保护浏览器图表注册与样式模块不被 Tree-shaking 误裁；
+- `zod` 依赖统一对齐为 `^4.3.6`，随 `markdown-kit` 全生态锁步发布 `0.7.4`。
+
 ## [0.7.3] - 2026-12-18
 
 - 随 `markdown-kit` 全生态锁步统一升版至 `0.7.3`。
