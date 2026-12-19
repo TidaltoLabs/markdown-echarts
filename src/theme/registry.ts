@@ -5,6 +5,7 @@ import {
   type CompiledThemeRegistry
 } from "./compiled-registry.js";
 import { resolvePresetSource } from "./preset-source.js";
+import { describeCoreEChartsThemes } from "./core-registry.js";
 import { themeNameSchema, type ThemeDefinition } from "./schema.js";
 import { officialThemes } from "./official/themes.js";
 import { presetThemeSources } from "./presets/index.js";
@@ -101,63 +102,13 @@ export function listThemes(registry?: CompiledThemeRegistry): ThemeListEntry[] {
   ];
 }
 
-function resolveDefinitionBackground(definition: ThemeDefinition): {
-  darkMode: boolean;
-  defaultBackground: string;
-} {
-  if (definition.kind === "preset") {
-    const darkMode = definition.meta.mode === "dark";
-    const bg =
-      definition.tokens.colors.exportBg ??
-      (definition.tokens.colors.canvasBg === "transparent"
-        ? darkMode
-          ? "#0f172a"
-          : "#ffffff"
-        : definition.tokens.colors.canvasBg);
-    return { darkMode, defaultBackground: bg };
-  }
-  const darkMode = Boolean(definition.tokens.colors?.darkMode ?? definition.native.darkMode);
-  const nativeBg =
-    typeof definition.native.backgroundColor === "string" &&
-    definition.native.backgroundColor !== "transparent"
-      ? definition.native.backgroundColor
-      : undefined;
-  const bg =
-    definition.tokens.colors?.exportBg ??
-    nativeBg ??
-    (darkMode ? "#100c2a" : "#ffffff");
-  return { darkMode, defaultBackground: bg };
-}
-
 /**
- * 列出全部可用主题及其明暗基调、默认导出的背景底色元数据。
+ * 列出全部可用主题及其明暗基调、默认导出的背景底色元数据（复用来自分拆轻量注册表的缓存实现）。
  *
  * @param registry 当前项目生成的注册表
  * @returns 带明暗标记与默认底色的主题元数据列表
  */
-export function describeEChartsThemes(
-  registry?: CompiledThemeRegistry
-): EChartsThemeMetadata[] {
-  const entries = listThemes(registry);
-  return entries.map((entry): EChartsThemeMetadata => {
-    if (entry.kind === "semantic") {
-      const darkMode = entry.name === "dark";
-      return {
-        ...entry,
-        darkMode,
-        defaultBackground: darkMode ? "#100c2a" : "#ffffff"
-      };
-    }
-    const resolved = resolveTheme(entry.name, registry) as {
-      kind: "definition";
-      definition: ThemeDefinition;
-    };
-    return {
-      ...entry,
-      ...resolveDefinitionBackground(resolved.definition)
-    };
-  });
-}
+export const describeEChartsThemes = describeCoreEChartsThemes;
 
 /**
  * 校验主题名已注册，不解析继承链也不做 schema 校验。

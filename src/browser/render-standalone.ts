@@ -8,15 +8,15 @@ import { parseEChartsFence, type ParseEChartsFenceOptions } from "../parse-yaml.
 import type { NormalizedEChartsFenceSpec } from "../protocol.js";
 import type { CompiledThemeRegistry } from "../theme/compiled-registry.js";
 import {
-  describeEChartsThemes,
-  resolveTheme,
-  resolveThemeReference,
-  type SemanticThemeName
-} from "../theme/registry.js";
+  describeCoreEChartsThemes,
+  resolveCoreThemeReference,
+  resolveThemeAsync,
+  type CoreSemanticThemeName
+} from "../theme/core-registry.js";
 import { assertSafeNativeTheme } from "../theme/sanitize.js";
 import type { ThemeDefinition } from "../theme/schema.js";
 import { deriveThemeStats } from "../theme/stats.js";
-import { defaultEChartsEngine } from "./engine.js";
+import { defaultEChartsEngine, ensureSeriesRegistered } from "./engine.js";
 import { prepareChartRenderOptions } from "./render-options.js";
 import { cloneSafeEChartsSvg } from "./resource-policy.js";
 import type { EChartsEngine, EChartsInstanceLike } from "./types.js";
@@ -59,7 +59,7 @@ function abortError(): DOMException {
   return new DOMException("ECharts 渲染已取消", "AbortError");
 }
 
-function resolveSemanticTheme(theme: SemanticThemeName): string | undefined {
+function resolveSemanticTheme(theme: CoreSemanticThemeName): string | undefined {
   return theme === "dark" ? "dark" : undefined;
 }
 
@@ -73,16 +73,16 @@ function normalizeBackgroundOverride(raw: string | undefined): string | undefine
   return trimmed;
 }
 
-function resolveChartTheme(
+async function resolveChartTheme(
   host: HTMLElement,
   themeName: string,
   options: RenderStandaloneEChartsOptions
-): {
+): Promise<{
   engineTheme: string | object | null | undefined;
   theme?: ThemeDefinition;
-} {
+}> {
   const hostTheme = options.resolveTheme?.(themeName, host);
-  const resolved = resolveTheme(themeName, options.themeRegistry);
+  const resolved = await resolveThemeAsync(themeName, options.themeRegistry);
 
   if (resolved.kind === "semantic") {
     return {
@@ -186,7 +186,7 @@ export async function renderStandaloneECharts(
       : source;
 
   const targetTheme = options.theme
-    ? resolveThemeReference(options.theme, options.themeRegistry)
+    ? resolveCoreThemeReference(options.theme, options.themeRegistry)
     : parsedSpec.theme;
 
   const spec: NormalizedEChartsFenceSpec =
@@ -219,7 +219,7 @@ export async function renderStandaloneECharts(
     throw abortError();
   }
 
-  const { engineTheme, theme } = resolveChartTheme(host, spec.theme, options);
+  const { engineTheme, theme } = await resolveChartTheme(host, spec.theme, options);
   const layout = {
     mode: options.layoutMode ?? "expanded",
     width: geometry.logicalWidth,
@@ -239,7 +239,7 @@ export async function renderStandaloneECharts(
     preparedOption.backgroundColor = explicitBg;
   }
 
-  const themeMeta = describeEChartsThemes(options.themeRegistry).find(
+  const themeMeta = describeCoreEChartsThemes(options.themeRegistry).find(
     (item) => item.name === spec.theme
   )!;
   const resolvedBg =
@@ -249,6 +249,13 @@ export async function renderStandaloneECharts(
       : themeMeta.defaultBackground);
 
   const engine = options.engine ?? defaultEChartsEngine;
+  if (!options.engine) {
+    await ensureSeriesRegistered(preparedOption);
+    /* v8 ignore next 3 -- 动态加载分片期间外部中止的竞态防御 */
+    if (options.signal?.aborted) {
+      throw abortError();
+    }
+  }
   let instance: EChartsInstanceLike | undefined;
   try {
     instance = engine.init(host, engineTheme, {

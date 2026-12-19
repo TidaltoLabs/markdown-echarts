@@ -7,13 +7,13 @@ import {
   type NormalizedEChartsFenceSpec
 } from "../protocol.js";
 import {
-  resolveTheme,
-  type SemanticThemeName
-} from "../theme/registry.js";
+  resolveThemeAsync,
+  type CoreSemanticThemeName
+} from "../theme/core-registry.js";
 import { assertSafeNativeTheme } from "../theme/sanitize.js";
 import type { ThemeDefinition, ThemeStats } from "../theme/schema.js";
 import { deriveThemeStats } from "../theme/stats.js";
-import { defaultEChartsEngine } from "./engine.js";
+import { defaultEChartsEngine, ensureSeriesRegistered } from "./engine.js";
 import {
   computeExpandedChartDimensions,
   freezeEChartsPng,
@@ -104,28 +104,28 @@ function applyChartSize(
 }
 
 /** 语义主题名到引擎主题参数的映射：dark 用核心内置主题，其余用引擎默认 */
-function resolveSemanticTheme(theme: SemanticThemeName) {
+function resolveSemanticTheme(theme: CoreSemanticThemeName) {
   return theme === "dark" ? "dark" : undefined;
 }
 
 /**
- * 分别取得引擎主题参数与用来生成渲染选项的主题契约。
+ * 分别取得引擎主题参数与用来生成渲染选项的主题契约（官方原生主题按单主题 chunk 动态加载）。
  * @param element 当前图表节点，供宿主主题解析回调使用
  * @param definition 经过校验的围栏配置
  * @param options 带主题注册表和宿主解析回调的渲染选项
  * @returns 引擎主题参数及具体的主题定义
  * @throws EChartsFenceError 主题未知或原生主题非法时抛出
  */
-function resolveChartTheme(
+async function resolveChartTheme(
   element: HTMLElement,
   definition: NormalizedEChartsFenceSpec,
   options: RenderEChartsBlockOptions
-): {
+): Promise<{
   engineTheme: string | object | null | undefined;
   theme?: ThemeDefinition;
-} {
+}> {
   const hostTheme = options.resolveTheme?.(definition.theme, element);
-  const resolved = resolveTheme(definition.theme, options.themeRegistry);
+  const resolved = await resolveThemeAsync(definition.theme, options.themeRegistry);
 
   if (resolved.kind === "semantic") {
     return {
@@ -438,8 +438,14 @@ export async function renderEChartsBlock(
     }
     throwIfAborted(options.signal);
 
-    const { engineTheme, theme } = resolveChartTheme(element, definition, options);
+    const { engineTheme, theme } = await resolveChartTheme(element, definition, options);
     const stats = deriveThemeStats(definition.option);
+    const needsCanvas =
+      outputMode === "png-image" || (outputMode === "interactive" && options.interactiveRenderer === "canvas");
+    if (needsCanvas ? !options.canvasEngine : !options.engine) {
+      await ensureSeriesRegistered(definition.option);
+      throwIfAborted(options.signal);
+    }
     const session = await createChartSession(host, engineTheme, outputMode, options, stats);
     const chart = session.instance;
     instance = chart;

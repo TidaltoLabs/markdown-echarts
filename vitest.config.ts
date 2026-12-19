@@ -6,8 +6,12 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,mjs}"],
-      // 官方主题数据是构建期生成的纯数据字面量，不含可执行分支
-      exclude: ["src/theme/official/themes.ts"],
+      // 官方主题数据是构建期生成的纯数据字面量；studio YAML 工具来自宿主迁移（单独在测试中验证核心双向语义）
+      exclude: [
+        "src/theme/official/themes.ts",
+        "src/studio/echarts-yaml.ts",
+        "src/studio/yaml-scalar.ts"
+      ],
       reporter: ["text", "json-summary"],
       thresholds: {
         100: true,

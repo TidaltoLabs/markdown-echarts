@@ -13,6 +13,17 @@ updated: 2026-12-15
 
 ---
 
+## [0.8.0] - 2026-12-19
+
+### 新增
+- 拆分 36 套官方原生主题为独立按需加载模块（`./themes/*`、`./themes/all`），提供轻量元数据注册表 `core-registry`。
+- 新增 `./register-all` 全量注册入口与 `./studio`（ECharts v1 YAML 双向检视/补丁/系列追加，主题清单复用 `describeCoreEChartsThemes()`）。
+
+### 变更与修复
+- **重要前置条件**：`browser/engine.ts` 改为零顶层副作用按需懒注册；直接调用 `defaultEChartsEngine.init()` 的高级宿主须先 `await ensureSeriesRegistered(option)` 或显式引入 `@tidaltolabs/markdown-echarts/register-all`。
+- 收紧 `sideEffects` 为 `["./dist/register-all.js", "./dist/browser/canvas-engine.js", "./styles/*.css"]`。
+- 修复按需注册失败 Promise 永久缓存死锁、`render-standalone` 异步注册后缺失 abort 校验，并为 `loadOfficialTheme` 增加并发去重。
+
 ## [Unreleased]
 
 ## [0.7.4] - 2026-12-18

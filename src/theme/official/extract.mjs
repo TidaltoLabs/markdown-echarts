@@ -132,19 +132,101 @@ for (const file of files) {
   });
 }
 
-const header = [
-  "// 本文件由 src/theme/official/extract.mjs 生成，请勿手改。",
-  "// 数据源：npm 包 echarts@" + echartsVersion + " 的 theme/ 目录（Apache License 2.0）。",
-  "// 重新生成：pnpm run extract:themes",
-  "",
-  'import type { NativeThemeDefinition } from "../schema.js";',
-  "",
-  "/** 官方主题纯数据；native 段直通引擎初始化，tokens 为构建期提取的语义槽 */",
-  "export const officialThemes: readonly NativeThemeDefinition[] = "
-].join("\n");
+const officialDir = path.dirname(outFile);
+for (const theme of themes) {
+  const varName = "theme_" + theme.name.replace(/[^a-zA-Z0-9]/g, "_");
+  const singleContent = [
+    `// 本文件由 src/theme/official/extract.mjs 生成，数据源自 echarts@${echartsVersion} theme/（Apache License 2.0）。`,
+    'import type { NativeThemeDefinition } from "../schema.js";',
+    "",
+    `export const ${varName}: NativeThemeDefinition = ${JSON.stringify(theme, null, 2)};`,
+    "",
+    `export default ${varName};`,
+    ""
+  ].join("\n");
+  writeFileSync(path.join(officialDir, `${theme.name}.ts`), singleContent, "utf8");
+}
 
-const body = JSON.stringify(themes, null, 2);
-writeFileSync(outFile, header + body + ";\n", "utf8");
+const metaList = themes.map((t) => {
+  const darkMode = Boolean(t.native?.darkMode);
+  const nativeBg =
+    typeof t.native?.backgroundColor === "string" && t.native.backgroundColor !== "transparent"
+      ? t.native.backgroundColor
+      : undefined;
+  const defaultBackground = nativeBg ?? (darkMode ? "#100c2a" : "#ffffff");
+  return { name: t.name, label: t.name, kind: "native", darkMode, defaultBackground };
+});
+writeFileSync(
+  path.join(officialDir, "metadata.ts"),
+  [
+    "// 轻量官方主题元数据清单（零大体积主题对象引用）。",
+    "export interface OfficialThemeMetadata {",
+    "  name: string;",
+    "  label: string;",
+    '  kind: "native";',
+    "  darkMode: boolean;",
+    "  defaultBackground: string;",
+    "}",
+    "",
+    `export const officialThemeMetadata: readonly OfficialThemeMetadata[] = ${JSON.stringify(metaList, null, 2)};`,
+    "",
+    "export const officialThemeNameSet: ReadonlySet<string> = new Set(officialThemeMetadata.map((t) => t.name));",
+    ""
+  ].join("\n"),
+  "utf8"
+);
+
+const loaderEntries = themes
+  .map((t) => {
+    const varName = "theme_" + t.name.replace(/[^a-zA-Z0-9]/g, "_");
+    return `  ${JSON.stringify(t.name)}: () => import("./${t.name}.js").then((m) => m.${varName})`;
+  })
+  .join(",\n");
+writeFileSync(
+  path.join(officialDir, "loader.ts"),
+  [
+    "// 按需动态加载 36 套 ECharts 官方原生主题（避免首屏打包 7,200+ 行全量对象）。",
+    'import type { NativeThemeDefinition } from "../schema.js";',
+    "",
+    "const themeLoaders: Record<string, () => Promise<NativeThemeDefinition>> = {",
+    loaderEntries,
+    "};",
+    "",
+    "const loadedCache = new Map<string, NativeThemeDefinition>();",
+    "",
+    "export async function loadOfficialTheme(name: string): Promise<NativeThemeDefinition | undefined> {",
+    "  const cached = loadedCache.get(name);",
+    "  if (cached) return cached;",
+    "  const loader = Object.prototype.hasOwnProperty.call(themeLoaders, name) ? themeLoaders[name] : undefined;",
+    "  if (!loader) return undefined;",
+    "  const theme = await loader();",
+    "  loadedCache.set(name, theme);",
+    "  return theme;",
+    "}",
+    ""
+  ].join("\n"),
+  "utf8"
+);
+
+const imports = themes
+  .map((t) => `import { theme_${t.name.replace(/[^a-zA-Z0-9]/g, "_")} } from "./${t.name}.js";`)
+  .join("\n");
+const list = themes.map((t) => `  theme_${t.name.replace(/[^a-zA-Z0-9]/g, "_")}`).join(",\n");
+writeFileSync(
+  outFile,
+  [
+    "// 官方主题聚合入口（供同步 resolveTheme / 全量导出向后兼容）。",
+    'import type { NativeThemeDefinition } from "../schema.js";',
+    imports,
+    "",
+    "/** 官方主题纯数据；native 段直通引擎初始化，tokens 为构建期提取的语义槽 */",
+    "export const officialThemes: readonly NativeThemeDefinition[] = [",
+    list,
+    "];",
+    ""
+  ].join("\n"),
+  "utf8"
+);
 
 const withPalette = themes.filter((t) => t.tokens.colors?.palette).length;
 const emptyTokens = themes.filter((t) => Object.keys(t.tokens).length === 0).length;

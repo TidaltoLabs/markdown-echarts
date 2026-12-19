@@ -1,6 +1,6 @@
 {
   "name": "@tidaltolabs/markdown-echarts",
-  "version": "0.7.4",
+  "version": "0.8.0",
   "description": "为 Markdown 增加安全、可验证的 ECharts YAML 围栏，并在浏览器中渲染为 SVG",
   "license": "Apache-2.0",
   "author": "TidaltoLabs",
@@ -23,8 +23,7 @@
   ],
   "type": "module",
   "sideEffects": [
-    "./dist/browser.js",
-    "./dist/browser/engine.js",
+    "./dist/register-all.js",
     "./dist/browser/canvas-engine.js",
     "./styles/*.css"
   ],
@@ -41,6 +40,22 @@
     "./browser": {
       "types": "./dist/browser.d.ts",
       "import": "./dist/browser.js"
+    },
+    "./register-all": {
+      "types": "./dist/register-all.d.ts",
+      "import": "./dist/register-all.js"
+    },
+    "./studio": {
+      "types": "./dist/studio/index.d.ts",
+      "import": "./dist/studio/index.js"
+    },
+    "./themes/all": {
+      "types": "./dist/theme/official/themes.d.ts",
+      "import": "./dist/theme/official/themes.js"
+    },
+    "./themes/*": {
+      "types": "./dist/theme/official/*.d.ts",
+      "import": "./dist/theme/official/*.js"
     },
     "./build": {
       "node": {
