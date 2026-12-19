@@ -13,6 +13,11 @@ updated: 2026-12-15
 
 ---
 
+## [0.8.2] - 2026-12-19
+
+### 优化
+- 新增零 `zod` 依赖的 `src/theme/core-metadata.ts`，抽离 `listCoreThemes` 与 `describeCoreEChartsThemes`；`./studio` 与 `echarts-yaml.ts` 改为直接引用纯元数据模块，`./studio` 可达运行时依赖图彻底零 `zod` 体积开销（`core-registry.ts` 重导出保持 100% 向后兼容）。
+
 ## [0.8.1] - 2026-12-19
 
 - 全 14 仓锁步对齐 `v0.8.1`（无功能行为变更）。

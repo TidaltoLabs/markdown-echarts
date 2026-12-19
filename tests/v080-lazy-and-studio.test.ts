@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   ensureSeriesRegistered,
   getRegisteredEChartsExtensions
 } from "../src/browser/engine.js";
+import { resolvePresetSourceMetadata } from "../src/theme/core-metadata.js";
 import {
   describeCoreEChartsThemes,
   listCoreThemes,
@@ -279,5 +283,60 @@ describe("markdown-echarts v0.8.0 按需注册、主题拆分与 ./studio", () =
       "          value: 60"
     ].join("\n");
     expect(appendEChartsSampleSeries(pie)).toContain("- name: 其他新增项");
+  });
+
+  it("./studio 可达依赖图零 zod 导入且纯元数据预设背景色回退准确", () => {
+    expect(
+      resolvePresetSourceMetadata({
+        name: "orphan-light",
+        version: 1,
+        kind: "preset",
+        meta: { label: "浅色孤立", mode: "light" },
+        tokens: {}
+      } as never)
+    ).toEqual({ darkMode: false, defaultBackground: "#ffffff" });
+    expect(
+      resolvePresetSourceMetadata({
+        name: "orphan-dark",
+        version: 1,
+        kind: "preset",
+        meta: { label: "深色孤立", mode: "dark" },
+        tokens: {}
+      } as never)
+    ).toEqual({ darkMode: true, defaultBackground: "#0f172a" });
+    expect(
+      resolvePresetSourceMetadata({
+        name: "missing-base",
+        version: 1,
+        kind: "preset",
+        extends: "does-not-exist",
+        meta: { label: "缺失基线", mode: "light" },
+        tokens: {}
+      } as never)
+    ).toEqual({ darkMode: false, defaultBackground: "#ffffff" });
+
+    // 从 src/studio/index.ts 静态 BFS 扫描全部可达相对模块，断言零运行时 zod / schema / core-registry 导入
+    const rootDir = dirname(fileURLToPath(import.meta.url));
+    const entry = resolve(rootDir, "../src/studio/index.ts");
+    const visited = new Set<string>();
+    const queue = [entry];
+    const importRe = /^\s*(?:import|export)\s+(?!type\b)(?:[^"']*?\s+from\s+)?["']([^"']+)["']/gmu;
+    while (queue.length > 0) {
+      const file = queue.pop()!;
+      if (visited.has(file)) continue;
+      visited.add(file);
+      const code = readFileSync(file, "utf8");
+      for (const m of code.matchAll(importRe)) {
+        const spec = m[1]!;
+        expect(spec).not.toBe("zod");
+        expect(spec).not.toContain("core-registry");
+        expect(spec).not.toContain("/schema");
+        if (spec.startsWith(".")) {
+          const target = resolve(dirname(file), spec.replace(/\.js$/u, ".ts"));
+          queue.push(target);
+        }
+      }
+    }
+    expect(visited.size).toBeGreaterThanOrEqual(4);
   });
 });

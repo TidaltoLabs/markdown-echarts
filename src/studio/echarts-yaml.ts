@@ -1,4 +1,4 @@
-import { describeCoreEChartsThemes } from "../theme/core-registry.js";
+import { describeCoreEChartsThemes } from "../theme/core-metadata.js";
 import {
   formatYamlScalar,
   lineIndent,

@@ -4,5 +4,5 @@ export * from "./yaml-scalar.js";
 export {
   describeCoreEChartsThemes,
   listCoreThemes
-} from "../theme/core-registry.js";
+} from "../theme/core-metadata.js";
 export type { EChartsThemeMetadata, ThemeListEntry } from "../theme/registry.js";
