@@ -1,6 +1,6 @@
 # markdown-echarts 完整 API 与参数参考
 
-本文档系统汇总 `@tidaltolabs/markdown-echarts@0.6.0` 的全部入口导出（主入口、`./browser` 与 `./build` CLI）。完整操作演示与错误排障亦可参阅 [USAGE.md](USAGE.md)。
+本文档系统汇总 `@tidaltolabs/markdown-echarts@0.8.1` 的全部入口导出（主入口、`./browser` 零顶层副作用渲染器、`./register-all`、`./studio`、`./themes/all`、`./themes/*` 与 `./build` CLI）。完整操作演示与错误排障亦可参阅 [USAGE.md](USAGE.md)。
 
 ---
 

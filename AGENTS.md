@@ -2,7 +2,7 @@
 title: markdown-echarts 项目开发规约
 type: agents-guide
 status: active
-updated: 2026-12-04
+updated: 2026-12-19
 applies_to: 全仓库
 ---
 
@@ -61,6 +61,8 @@ z — 里程碑内小迭代：每次增量交付递增。
 | 首个可用版 | `1.0.0` |
 
 `0.1.0` 是里程碑体系建立前发布的初始版本，不归属任何里程碑。
+
+> **锁步发布规则（自 `markdown-kit v0.6.0` 起生效）**：本仓已纳入 `TidaltoLabs/markdown-kit` 全 14 仓严格锁步统一版本号纪律（当前发布基线 **`0.8.1`**）。新版本发布统一遵循总仓 `L0 -> L1 -> L2` 拓扑顺序与 `CHANGELOG.md` 同步。
 
 **三条铁律**：
 
